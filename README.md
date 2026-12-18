@@ -22,14 +22,17 @@ HLS, MPEG-TS y MP4 con ExoPlayer (Media3).
 
 1. **Compila el APK** (ver abajo) → `app\build\outputs\apk\debug\app-debug.apk`.
 2. En la TV: instala **Downloader by AFTVnews** desde Play Store (o activa *Opciones de desarrollador → Depuración USB/ADB*).
-3. En el PC: `.\scripts\serve-apk.ps1` → muestra una URL `http://192.168.x.x:8000/app-debug.apk` en la LAN.
+3. En el PC (carpeta del repo, en PowerShell): `.\scripts\serve-apk.ps1` → muestra una URL `http://IP_DE_TU_PC:8000/app-release.apk` en la LAN (no necesita administrador; si Windows pregunta por el firewall, permitir en redes privadas).
 4. En Downloader escribe esa URL → descarga e instala. Abre **Lumo TV** desde la fila de apps o el launcher de Android TV.
-5. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
+5. **Sin PC**: en Downloader escribe la URL directa de la release:
+   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.0.0/app-release.apk`
+6. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
    ```powershell
-   adb connect IP_DE_LA_TV:5555
-   adb install -r app\build\outputs\apk\debug\app-debug.apk
+   $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+   & $adb connect IP_DE_LA_TV:5555
+   & $adb install -r app\build\outputs\apk\release\app-release.apk
    ```
-6. También puedes copiar el APK a un pendrive y abrirlo con un explorador de archivos en la TV.
+7. También puedes copiar `app-release.apk` a un pendrive y abrirlo con un explorador de archivos en la TV.
 
 ## Uso rápido
 
