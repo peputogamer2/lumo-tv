@@ -21,14 +21,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +45,9 @@ import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.data.model.PlaybackProgress
 import com.lumotv.iptv.data.model.PlaylistSource
+import com.lumotv.iptv.data.model.SourceType
 import com.lumotv.iptv.ui.Route
 import com.lumotv.iptv.ui.components.EmptyState
 import com.lumotv.iptv.ui.components.FocusableSurface
@@ -54,7 +56,9 @@ import com.lumotv.iptv.ui.components.PosterCard
 import com.lumotv.iptv.ui.components.RecentCard
 import com.lumotv.iptv.ui.components.RemoteImage
 import com.lumotv.iptv.ui.components.SectionTitle
+import com.lumotv.iptv.ui.components.Spinner
 import com.lumotv.iptv.ui.components.StatusBanner
+import com.lumotv.iptv.ui.components.TvButton
 import com.lumotv.iptv.ui.components.kindLabel
 import com.lumotv.iptv.ui.theme.Dimens
 import com.lumotv.iptv.ui.theme.Lumo
@@ -64,35 +68,46 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     catalog: Catalog?,
-    sourcesCount: Int,
+    sources: List<PlaylistSource>,
+    activeSourceId: String?,
     status: LoadStatus,
     recents: List<Channel>,
+    progress: Map<String, PlaybackProgress>,
     onOpen: (Channel) -> Unit,
     onPlay: (Channel, List<Channel>, Int) -> Unit,
     onNavigate: (Route) -> Unit,
     onAddM3u: () -> Unit,
     onAddXtream: () -> Unit,
+    onSwitchSource: (String) -> Unit,
+    onSearch: () -> Unit,
     onRetry: () -> Unit
 ) {
     Box(Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPad, vertical = 20.dp)) {
         when {
-            sourcesCount == 0 -> Onboarding(onAddM3u, onAddXtream)
+            sources.isEmpty() -> Onboarding(onAddM3u, onAddXtream)
             catalog == null && status is LoadStatus.Loading -> LoadingPane(status.message)
-            catalog == null && status is LoadStatus.Error -> Column(
-                Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("No se pudo cargar tu lista", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(10.dp))
-                StatusBanner(status, onRetry, Modifier.widthIn(max = 560.dp))
-                Spacer(Modifier.height(16.dp))
-                com.lumotv.iptv.ui.components.TvButton("Ir a Ajustes", { onNavigate(Route.Settings) }, primary = false)
-            }
+            catalog == null && status is LoadStatus.Error -> ErrorPanel(
+                status = status,
+                onRetry = onRetry,
+                onGoSettings = { onNavigate(Route.Settings) }
+            )
             catalog == null -> LoadingPane("Preparando tu TV…")
-            catalog.live.isEmpty() && catalog.movies.isEmpty() && catalog.series.isEmpty() ->
-                EmptyState(LumoIcons.LiveTv, "Lista vacía", "La lista se cargó pero no contiene canales.", actionLabel = "Ir a Ajustes", onAction = { onNavigate(Route.Settings) })
-            else -> HomeContent(catalog, recents, status, onOpen, onPlay, onNavigate, onRetry)
+            catalog.live.isEmpty() && catalog.movies.isEmpty() && catalog.series.isEmpty() && status !is LoadStatus.Loading ->
+                EmptyCatalog(onGoSettings = { onNavigate(Route.Settings) })
+            else -> HomeContent(
+                catalog = catalog,
+                sources = sources,
+                activeSourceId = activeSourceId,
+                recents = recents,
+                progress = progress,
+                status = status,
+                onOpen = onOpen,
+                onPlay = onPlay,
+                onNavigate = onNavigate,
+                onSwitchSource = onSwitchSource,
+                onSearch = onSearch,
+                onRetry = onRetry
+            )
         }
     }
 }
@@ -141,6 +156,43 @@ private fun Onboarding(onAddM3u: () -> Unit, onAddXtream: () -> Unit) {
 }
 
 @Composable
+private fun ErrorPanel(status: LoadStatus, onRetry: () -> Unit, onGoSettings: () -> Unit) {
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(170)
+        runCatching { firstFocus.requestFocus() }
+    }
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("No se pudo cargar tu lista", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(10.dp))
+        StatusBanner(status, onRetry, Modifier.widthIn(max = 560.dp))
+        Spacer(Modifier.height(16.dp))
+        TvButton(text = "Ir a Ajustes", onClick = onGoSettings, primary = false, focusRequester = firstFocus)
+    }
+}
+
+@Composable
+private fun EmptyCatalog(onGoSettings: () -> Unit) {
+    val actionFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(170)
+        runCatching { actionFocus.requestFocus() }
+    }
+    EmptyState(
+        icon = LumoIcons.LiveTv,
+        title = "Lista vacía",
+        message = "La lista se cargó pero no contiene canales.",
+        actionLabel = "Ir a Ajustes",
+        onAction = onGoSettings,
+        actionFocusRequester = actionFocus
+    )
+}
+
+@Composable
 private fun BigActionCard(
     title: String,
     subtitle: String,
@@ -176,25 +228,44 @@ private fun BigActionCard(
 @Composable
 private fun HomeContent(
     catalog: Catalog,
+    sources: List<PlaylistSource>,
+    activeSourceId: String?,
     recents: List<Channel>,
+    progress: Map<String, PlaybackProgress>,
     status: LoadStatus,
     onOpen: (Channel) -> Unit,
     onPlay: (Channel, List<Channel>, Int) -> Unit,
     onNavigate: (Route) -> Unit,
+    onSwitchSource: (String) -> Unit,
+    onSearch: () -> Unit,
     onRetry: () -> Unit
 ) {
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(20_000)
-            value = System.currentTimeMillis()
-        }
-    }
     val firstFocus = remember { FocusRequester() }
+    val hero = recents.firstOrNull() ?: catalog.live.firstOrNull() ?: catalog.movies.firstOrNull() ?: catalog.series.firstOrNull()
     LaunchedEffect(catalog.sourceId) {
         delay(180)
         runCatching { firstFocus.requestFocus() }
     }
-    val hero = recents.firstOrNull() ?: catalog.live.firstOrNull() ?: catalog.movies.firstOrNull() ?: catalog.series.firstOrNull()
+
+    val resumeItems = remember(recents, progress) {
+        recents.mapNotNull { ch ->
+            val p = progress[ch.id] ?: return@mapNotNull null
+            if (p.canResume || p.fraction >= 0.02f) ch to p else null
+        }.sortedByDescending { it.second.updatedAt }
+    }
+    val recentRest = remember(recents, resumeItems) {
+        val shown = resumeItems.mapTo(HashSet()) { it.first.id }
+        recents.filterNot { it.id in shown }
+    }
+
+    fun playResume(ch: Channel) {
+        if (ch.kind == MediaKind.MOVIE) {
+            val idx = catalog.movies.indexOfFirst { it.id == ch.id }
+            if (idx >= 0) onPlay(ch, catalog.movies, idx) else onOpen(ch)
+        } else {
+            onOpen(ch)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (status is LoadStatus.Loading || status is LoadStatus.Error) {
@@ -224,13 +295,101 @@ private fun HomeContent(
                     )
                 }
             }
-            if (recents.isNotEmpty()) {
-                item(key = "recents") {
+            if (resumeItems.isNotEmpty()) {
+                item(key = "continue") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionTitle("Continuar viendo")
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
-                            items(recents, key = { it.id }) { ch ->
+                            items(resumeItems, key = { it.first.id }) { (ch, p) ->
+                                val frac = p.fraction.coerceIn(0f, 1f)
+                                RecentCard(
+                                    channel = ch,
+                                    subtitle = resumeSubtitle(ch, frac),
+                                    onClick = { playResume(ch) },
+                                    progress = frac
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (recentRest.isNotEmpty()) {
+                item(key = "recents") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle("Recientes")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                            items(recentRest, key = { it.id }) { ch ->
                                 RecentCard(channel = ch, subtitle = ch.displayGroup, onClick = { onOpen(ch) })
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "sections") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("Secciones")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                        item(key = "sec-live") {
+                            ShortcutCard(
+                                title = "TV en vivo",
+                                subtitle = shortcutCount(catalog.live.size, "canal", "canales", "Sin canales", status),
+                                icon = LumoIcons.LiveTv,
+                                onClick = { onNavigate(Route.Live) },
+                                focusRequester = if (hero == null) firstFocus else null
+                            )
+                        }
+                        item(key = "sec-movies") {
+                            ShortcutCard(
+                                title = "Películas",
+                                subtitle = shortcutCount(catalog.movies.size, "película", "películas", "Sin películas", status),
+                                icon = LumoIcons.Movie,
+                                onClick = { onNavigate(Route.Movies) }
+                            )
+                        }
+                        item(key = "sec-series") {
+                            ShortcutCard(
+                                title = "Series",
+                                subtitle = shortcutCount(catalog.series.size, "serie", "series", "Sin series", status),
+                                icon = LumoIcons.Series,
+                                onClick = { onNavigate(Route.Series) }
+                            )
+                        }
+                        item(key = "sec-fav") {
+                            ShortcutCard(
+                                title = "Favoritos",
+                                subtitle = "Tus guardados",
+                                icon = Icons.Rounded.Favorite,
+                                onClick = { onNavigate(Route.Favorites) }
+                            )
+                        }
+                        item(key = "sec-search") {
+                            ShortcutCard(
+                                title = "Buscar",
+                                subtitle = "En toda tu lista",
+                                icon = Icons.Rounded.Search,
+                                onClick = onSearch
+                            )
+                        }
+                    }
+                }
+            }
+            if (sources.isNotEmpty()) {
+                item(key = "accounts") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle("Tus cuentas", actionLabel = "Ver cuentas ›", onAction = { onNavigate(Route.Accounts) })
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                            itemsIndexed(sources, key = { _, s -> s.id }) { _, source ->
+                                val isActive = source.id == (activeSourceId ?: sources.firstOrNull()?.id)
+                                val activeCatalog = if (isActive && catalog.sourceId == source.id) catalog else null
+                                AccountCard(
+                                    source = source,
+                                    isActive = isActive,
+                                    catalog = activeCatalog,
+                                    loading = isActive && status is LoadStatus.Loading,
+                                    onClick = {
+                                        if (isActive) onNavigate(Route.Accounts) else onSwitchSource(source.id)
+                                    }
+                                )
                             }
                         }
                     }
@@ -245,7 +404,8 @@ private fun HomeContent(
                                 PosterCard(
                                     channel = ch,
                                     onClick = { onPlay(ch, catalog.movies, idx) },
-                                    modifier = Modifier.width(148.dp)
+                                    modifier = Modifier.width(148.dp),
+                                    progress = progress[ch.id]?.fraction?.coerceIn(0f, 1f) ?: 0f
                                 )
                             }
                         }
@@ -261,10 +421,27 @@ private fun HomeContent(
                                 PosterCard(
                                     channel = ch,
                                     onClick = { onOpen(ch) },
-                                    modifier = Modifier.width(148.dp)
+                                    modifier = Modifier.width(148.dp),
+                                    progress = progress[ch.id]?.fraction?.coerceIn(0f, 1f) ?: 0f
                                 )
                             }
                         }
+                    }
+                }
+            }
+            if (catalog.movies.isEmpty() && catalog.series.isEmpty() && status is LoadStatus.Loading) {
+                item(key = "vod-loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Lumo.Surface)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Spinner(size = 18.dp)
+                        Text("Cargando películas y series…", style = MaterialTheme.typography.bodyMedium, color = Lumo.TextSecondary)
                     }
                 }
             }
@@ -291,6 +468,158 @@ private fun HomeContent(
                     color = Lumo.TextMuted
                 )
             }
+        }
+    }
+}
+
+private fun shortcutCount(count: Int, singular: String, plural: String, emptyLabel: String, status: LoadStatus): String = when {
+    count == 1 -> "1 $singular"
+    count > 1 -> "$count $plural"
+    status is LoadStatus.Loading -> "Cargando…"
+    else -> emptyLabel
+}
+
+private fun resumeSubtitle(ch: Channel, fraction: Float): String = when (ch.kind) {
+    MediaKind.MOVIE -> "${(fraction * 100).toInt()}% visto"
+    MediaKind.EPISODE -> buildString {
+        if (ch.seriesName.isNotBlank()) append(ch.seriesName)
+        if (ch.season > 0 || ch.episode > 0) {
+            if (isNotEmpty()) append(" · ")
+            append("T${ch.season} E${ch.episode}")
+        }
+    }.ifBlank { ch.displayGroup }
+    else -> ch.displayGroup
+}
+
+@Composable
+private fun AccountCard(
+    source: PlaylistSource,
+    isActive: Boolean,
+    catalog: Catalog?,
+    loading: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null
+) {
+    FocusableSurface(
+        onClick = onClick,
+        modifier = modifier.width(270.dp).height(128.dp),
+        shape = RoundedCornerShape(15.dp),
+        focusedScale = 1.04f,
+        background = if (isActive) Lumo.SurfaceHigh else Lumo.Surface,
+        focusedBackground = Lumo.SurfaceSoft,
+        borderColor = Lumo.Accent,
+        focusRequester = focusRequester
+    ) { focused ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(if (focused) Lumo.Accent else Lumo.AccentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (source.type == SourceType.XTREAM) LumoIcons.Movie else LumoIcons.LiveTv,
+                        contentDescription = null,
+                        tint = if (focused) Lumo.OnAccent else Lumo.Accent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Text(
+                    source.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isActive) {
+                    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Lumo.AccentSoft).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text("ACTIVA", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent)
+                    }
+                }
+            }
+            Text(
+                if (source.type == SourceType.XTREAM) "Xtream Codes" else "Lista M3U",
+                style = MaterialTheme.typography.labelSmall,
+                color = Lumo.TextMuted
+            )
+            if (isActive) {
+                when {
+                    catalog != null -> {
+                        Text(
+                            "${catalog.live.size} canales en vivo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lumo.TextSecondary,
+                            maxLines = 1
+                        )
+                        Text(
+                            "${catalog.movies.size} películas · ${catalog.series.size} series",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lumo.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spinner(size = 13.dp)
+                        Text("Cargando esta cuenta…", style = MaterialTheme.typography.bodySmall, color = Lumo.TextSecondary)
+                    }
+                    else -> Text("Cuenta activa · OK para ver detalles", style = MaterialTheme.typography.bodySmall, color = Lumo.TextSecondary, maxLines = 1)
+                }
+            } else {
+                Text(
+                    "OK para usar esta cuenta",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (focused) Lumo.Accent else Lumo.TextMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null
+) {
+    FocusableSurface(
+        onClick = onClick,
+        modifier = modifier.width(150.dp).height(112.dp),
+        shape = RoundedCornerShape(15.dp),
+        focusedScale = 1.05f,
+        background = Lumo.Surface,
+        focusedBackground = Lumo.SurfaceHigh,
+        focusRequester = focusRequester
+    ) { focused ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(if (focused) Lumo.Accent else Lumo.AccentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = if (focused) Lumo.OnAccent else Lumo.Accent, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (focused) Lumo.TextSecondary else Lumo.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -41,9 +41,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.model.Channel
+import com.lumotv.iptv.data.model.PlaybackProgress
 import com.lumotv.iptv.ui.components.CategoryChip
 import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.InfoPill
+import com.lumotv.iptv.ui.components.LumoProgressBar
 import com.lumotv.iptv.ui.components.RemoteImage
 import com.lumotv.iptv.ui.components.Spinner
 import com.lumotv.iptv.ui.components.TvButton
@@ -56,6 +58,7 @@ import kotlinx.coroutines.launch
 fun SeriesDetailScreen(
     series: Channel,
     repo: CatalogRepository,
+    progress: Map<String, PlaybackProgress> = emptyMap(),
     onPlay: (Channel, List<Channel>, Int) -> Unit
 ) {
     var episodes by remember(series.id) { mutableStateOf<List<Channel>?>(null) }
@@ -190,7 +193,8 @@ fun SeriesDetailScreen(
                             EpisodeRow(
                                 ep = ep,
                                 onClick = { onPlay(ep, filtered, index) },
-                                focusRequester = if (index == 0) firstEp else null
+                                focusRequester = if (index == 0) firstEp else null,
+                                progress = progress[ep.id]?.fraction?.takeIf { it >= 0.02f && it <= 0.98f }
                             )
                         }
                     }
@@ -201,7 +205,12 @@ fun SeriesDetailScreen(
 }
 
 @Composable
-private fun EpisodeRow(ep: Channel, onClick: () -> Unit, focusRequester: FocusRequester?) {
+private fun EpisodeRow(
+    ep: Channel,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester?,
+    progress: Float? = null
+) {
     FocusableSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -231,9 +240,20 @@ private fun EpisodeRow(ep: Channel, onClick: () -> Unit, focusRequester: FocusRe
                 if (ep.plot.isNotBlank()) {
                     Text(ep.plot, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (progress != null) {
+                    Spacer(Modifier.height(6.dp))
+                    LumoProgressBar(fraction = progress, modifier = Modifier.fillMaxWidth())
+                }
             }
-            if (ep.duration.isNotBlank()) {
-                Text(ep.duration, style = MaterialTheme.typography.labelSmall, color = Lumo.TextMuted)
+            if (ep.duration.isNotBlank() || progress != null) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (progress != null) {
+                        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent)
+                    }
+                    if (ep.duration.isNotBlank()) {
+                        Text(ep.duration, style = MaterialTheme.typography.labelSmall, color = Lumo.TextMuted)
+                    }
+                }
             }
         }
     }

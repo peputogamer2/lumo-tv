@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.data.model.PlaybackProgress
 import com.lumotv.iptv.ui.components.EmptyState
 import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.RecentCard
@@ -42,7 +43,8 @@ fun FavoritesScreen(
     favorites: Set<String>,
     onOpen: (Channel) -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onGoLive: () -> Unit
+    onGoLive: () -> Unit,
+    progress: Map<String, PlaybackProgress> = emptyMap()
 ) {
     val items = remember(catalog, favorites) {
         catalog?.let { c -> favorites.mapNotNull { c.byId[it] } }.orEmpty().filter { it.kind != MediaKind.EPISODE }
@@ -84,7 +86,8 @@ fun FavoritesScreen(
                             channel = ch,
                             subtitle = ch.displayGroup,
                             onClick = { onOpen(ch) },
-                            focusRequester = if (index == 0) firstFocus else null
+                            focusRequester = if (index == 0) firstFocus else null,
+                            progress = progress[ch.id]?.fraction?.takeIf { it >= 0.02f && it <= 0.98f }
                         )
                         FocusableSurface(
                             onClick = { onToggleFavorite(ch.id) },

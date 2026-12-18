@@ -3,19 +3,16 @@ package com.lumotv.iptv.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.lumotv.iptv.data.model.Channel
+import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.data.model.PlaybackProgress
 import com.lumotv.iptv.data.model.PlaylistSource
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
 
-data class CachedCatalog(
-    val sourceId: String,
-    val fingerprint: String,
-    val savedAt: Long,
-    val channels: List<Channel>
-)
-
-/** Persistencia local: fuentes, favoritos, recientes y caché del catálogo en archivos JSON. */
+/** Persistencia local: fuentes, favoritos, recientes, progreso, tema y caché binaria por sección. */
 class PlaylistStore(context: Context) {
 
     private val appContext = context.applicationContext
@@ -63,46 +60,98 @@ class PlaylistStore(context: Context) {
         prefs.edit().putString(KEY_RECENTS, arr.toString()).apply()
     }
 
-    fun saveCache(cache: CachedCatalog) {
+    // ---------------------------------------------------------------- caché binaria por sección
+
+    fun saveSection(section: CachedSection) {
+        val target = sectionFile(section.sourceId, section.kind)
+        val tmp = File(target.parentFile, target.name + ".tmp")
         runCatching {
-            val arr = JSONArray()
-            cache.channels.forEach { arr.put(it.toJson()) }
-            val root = JSONObject()
-                .put("fingerprint", cache.fingerprint)
-                .put("savedAt", cache.savedAt)
-                .put("channels", arr)
-            val target = File(appContext.filesDir, "catalog_${cache.sourceId}.json")
-            val tmp = File(target.parentFile, target.name + ".tmp")
-            tmp.writeText(root.toString())
+            target.parentFile?.mkdirs()
+            FileOutputStream(tmp).use { out -> CatalogCodec.write(out, section) }
             if (!tmp.renameTo(target)) {
-                target.writeText(tmp.readText())
+                tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
+        }.onFailure {
+            runCatching { tmp.delete() }
         }
     }
 
-    fun loadCache(sourceId: String): CachedCatalog? {
-        val f = File(appContext.filesDir, "catalog_$sourceId.json")
+    fun loadSection(sourceId: String, kind: MediaKind): CachedSection? {
+        val f = sectionFile(sourceId, kind)
         if (!f.exists()) return null
         return runCatching {
-            val root = JSONObject(f.readText())
-            val arr = root.optJSONArray("channels") ?: JSONArray()
-            val list = ArrayList<Channel>(arr.length())
-            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { list.add(Channel.fromJson(it)) }
-            CachedCatalog(sourceId, root.optString("fingerprint"), root.optLong("savedAt"), list)
-        }.getOrNull()
+            f.inputStream().use { input -> CatalogCodec.read(input) }
+        }.getOrNull()?.takeIf { it.sourceId == sourceId && it.kind == kind }
+    }
+
+    fun loadSections(sourceId: String): Map<MediaKind, CachedSection> {
+        val out = LinkedHashMap<MediaKind, CachedSection>()
+        for (kind in SECTION_KINDS) {
+            loadSection(sourceId, kind)?.let { out[kind] = it }
+        }
+        return out
     }
 
     fun deleteCache(sourceId: String) {
-        File(appContext.filesDir, "catalog_$sourceId.json").delete()
+        val dir = appContext.filesDir
+        for (kind in MediaKind.values()) {
+            val name = sectionName(sourceId, kind)
+            File(dir, name).delete()
+            File(dir, "$name.tmp").delete()
+        }
+        File(dir, "catalog_$sourceId.json").delete()
+        File(dir, "catalog_$sourceId.json.tmp").delete()
+    }
+
+    // ---------------------------------------------------------------- progreso de reproducción
+
+    fun loadProgress(): Map<String, PlaybackProgress> {
+        val raw = prefs.getString(KEY_PROGRESS, null) ?: return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val out = LinkedHashMap<String, PlaybackProgress>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                val progress = root.optJSONObject(id)?.let { PlaybackProgress.fromJson(it) } ?: continue
+                out[id] = progress
+            }
+            out
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveProgress(map: Map<String, PlaybackProgress>) {
+        val root = JSONObject()
+        map.forEach { (id, progress) -> root.put(id, progress.toJson()) }
+        prefs.edit().putString(KEY_PROGRESS, root.toString()).apply()
+    }
+
+    // ---------------------------------------------------------------- tema
+
+    fun loadPaletteId(): String =
+        prefs.getString(KEY_PALETTE, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_PALETTE
+
+    fun savePaletteId(id: String) {
+        prefs.edit().putString(KEY_PALETTE, id).apply()
     }
 
     fun importedFile(name: String): File = File(File(appContext.filesDir, "imported").apply { mkdirs() }, name)
+
+    private fun sectionFile(sourceId: String, kind: MediaKind): File =
+        File(appContext.filesDir, sectionName(sourceId, kind))
 
     companion object {
         private const val KEY_SOURCES = "sources"
         private const val KEY_ACTIVE = "active_source"
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_RECENTS = "recents"
+        private const val KEY_PROGRESS = "playback_progress"
+        private const val KEY_PALETTE = "theme_palette"
+        private const val DEFAULT_PALETTE = "menta"
+        private val SECTION_KINDS = listOf(MediaKind.LIVE, MediaKind.MOVIE, MediaKind.SERIES)
+
+        private fun sectionName(sourceId: String, kind: MediaKind): String =
+            "catalog_${sourceId}_${kind.name.lowercase(Locale.ROOT)}.bin"
     }
 }

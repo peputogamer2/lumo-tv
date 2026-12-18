@@ -63,8 +63,11 @@ fun LiveScreen(
     val live = catalog?.live.orEmpty()
     Box(Modifier.fillMaxSize().padding(top = 20.dp, bottom = 18.dp)) {
         when {
+            // Carga en etapas: mientras no hay catálogo, o el catálogo aún no trae canales en vivo.
             catalog == null && status is LoadStatus.Loading -> LoadingPane(status.message)
             catalog == null && status is LoadStatus.Error -> ErrorPane(status.message, onRetry)
+            catalog != null && live.isEmpty() && status is LoadStatus.Loading -> LoadingPane(status.message)
+            catalog != null && live.isEmpty() && status is LoadStatus.Error -> ErrorPane(status.message, onRetry)
             catalog != null && live.isEmpty() -> EmptyState(
                 LumoIcons.LiveTv,
                 "Sin canales en vivo",
@@ -88,18 +91,50 @@ private fun LiveContent(
     onSearch: () -> Unit,
     onRetry: () -> Unit
 ) {
-    val groups = remember(live) { live.map { it.displayGroup }.distinct() }
+    // Categorías reales ordenadas alfabéticamente (ignorando acentos) y su conteo, calculados una vez por catálogo.
+    val groups = remember(live) {
+        live.map { it.displayGroup }
+            .distinct()
+            .sortedWith(compareBy<String> { LiveSections.normalize(it) }.thenBy { it })
+    }
     val counts = remember(live) { live.groupingBy { it.displayGroup }.eachCount() }
-    var selected by remember(catalog.sourceId) { mutableStateOf<String?>(null) }
-    var favoritesOnly by remember(catalog.sourceId) { mutableStateOf(false) }
-    val favCount = remember(live, favorites) { live.count { it.id in favorites } }
-    val filtered = remember(live, selected, favoritesOnly, favorites) {
-        when {
-            favoritesOnly -> live.filter { it.id in favorites }
-            selected == null -> live
-            else -> live.filter { it.displayGroup == selected }
+
+    // Secciones virtuales disponibles y el conjunto de categorías que agrupa cada una.
+    val availableSections = remember(groups) { LiveSections.sectionsFor(groups) }
+    val sectionGroupSets = remember(availableSections, groups) {
+        availableSections.associate { it.id to LiveSections.groupsInSection(it, groups).toSet() }
+    }
+    // Conteo agregado por sección: suma de counts de sus categorías (sin recorrer canales).
+    val sectionCounts = remember(availableSections, sectionGroupSets, counts) {
+        availableSections.associate { section ->
+            section.id to sectionGroupSets[section.id].orEmpty().sumOf { g -> counts[g] ?: 0 }
         }
     }
+
+    var selected by remember(catalog.sourceId) { mutableStateOf<String?>(null) }
+    var favoritesOnly by remember(catalog.sourceId) { mutableStateOf(false) }
+    var selectedSection by remember(catalog.sourceId) { mutableStateOf<LiveSection?>(null) }
+    val favCount = remember(live, favorites) { live.count { it.id in favorites } }
+
+    val filtered = remember(live, selected, selectedSection, favoritesOnly, favorites, sectionGroupSets) {
+        when {
+            favoritesOnly -> live.filter { it.id in favorites }
+            selectedSection != null -> {
+                val sectionGroups = sectionGroupSets[selectedSection?.id].orEmpty()
+                live.filter { it.displayGroup in sectionGroups }
+            }
+            selected != null -> live.filter { it.displayGroup == selected }
+            else -> live
+        }
+    }
+
+    val label = when {
+        favoritesOnly -> "Favoritos"
+        selectedSection != null -> selectedSection?.label ?: "Todos"
+        selected != null -> selected ?: "Todos"
+        else -> "Todos"
+    }
+
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(20_000)
@@ -115,32 +150,50 @@ private fun LiveContent(
         runCatching { firstCat.requestFocus() }
     }
 
-    // Cambia la categoría activa (o el filtro de favoritos) y lleva el foco a la primera tarjeta.
-    fun selectCategory(group: String?, onlyFavorites: Boolean = false) {
-        selected = group
-        favoritesOnly = onlyFavorites
+    fun focusGrid() {
         scope.launch {
             delay(130)
             runCatching { gridFirst.requestFocus() }
         }
     }
 
+    // Cambia la categoría activa (o el filtro de favoritos) y lleva el foco a la primera tarjeta.
+    fun selectCategory(group: String?, onlyFavorites: Boolean = false) {
+        selected = group
+        favoritesOnly = onlyFavorites
+        selectedSection = null
+        focusGrid()
+    }
+
+    // Selecciona una sección virtual (Chile, Deportes, etc.) y lleva el foco a la grilla.
+    fun selectSection(section: LiveSection) {
+        selected = null
+        favoritesOnly = false
+        selectedSection = section
+        focusGrid()
+    }
+
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(176.dp).fillMaxHeight().padding(start = 10.dp)) {
-            Text(
-                "Categorías",
-                style = MaterialTheme.typography.labelMedium,
-                color = Lumo.TextMuted,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-            )
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+        Column(Modifier.width(190.dp).fillMaxHeight().padding(start = 10.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                item(key = "hdr_sections") {
+                    Text(
+                        "Secciones",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Lumo.TextMuted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
                 item(key = "all") {
                     CatRow(
                         label = "Todos",
                         count = live.size,
-                        selected = !favoritesOnly && selected == null,
+                        selected = !favoritesOnly && selected == null && selectedSection == null,
                         onClick = { selectCategory(null) },
-                        focusRequester = if (!favoritesOnly && selected == null) firstCat else null
+                        focusRequester = if (!favoritesOnly && selected == null && selectedSection == null) firstCat else null
                     )
                 }
                 item(key = "favorites") {
@@ -152,7 +205,30 @@ private fun LiveContent(
                         focusRequester = if (favoritesOnly) firstCat else null
                     )
                 }
-                itemsIndexed(groups, key = { _, g -> g }) { _, g ->
+                itemsIndexed(availableSections, key = { _, s -> "sec_${s.id}" }) { _, section ->
+                    CatRow(
+                        label = section.label,
+                        count = sectionCounts[section.id] ?: 0,
+                        selected = selectedSection?.id == section.id,
+                        onClick = { selectSection(section) }
+                    )
+                }
+                item(key = "hdr_cats") {
+                    Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 2.dp)) {
+                        Text(
+                            "Categorías",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Lumo.TextMuted
+                        )
+                        Text(
+                            "${groups.size} categorías",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Lumo.TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
+                itemsIndexed(groups, key = { _, g -> "cat_$g" }) { _, g ->
                     CatRow(
                         label = g,
                         count = counts[g] ?: 0,
@@ -167,7 +243,7 @@ private fun LiveContent(
                 Column(Modifier.weight(1f)) {
                     Text("TV en vivo", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "${filtered.size} canales · ${if (favoritesOnly) "Favoritos" else selected ?: "Todos"}",
+                        "${filtered.size} canales · $label",
                         style = MaterialTheme.typography.bodySmall,
                         color = Lumo.TextMuted,
                         maxLines = 1,
@@ -182,13 +258,29 @@ private fun LiveContent(
             }
             Spacer(Modifier.height(4.dp))
             if (filtered.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Rounded.FavoriteBorder,
-                    title = "Sin favoritos en vivo",
-                    message = "Abre un canal, pulsa OK y elige «Añadir a favoritos» para verlo aquí.",
-                    actionLabel = "Ver todos los canales",
-                    onAction = { selectCategory(null) }
-                )
+                when {
+                    favoritesOnly -> EmptyState(
+                        icon = Icons.Rounded.FavoriteBorder,
+                        title = "Sin favoritos en vivo",
+                        message = "Abre un canal, pulsa OK y elige «Añadir a favoritos» para verlo aquí.",
+                        actionLabel = "Ver todos los canales",
+                        onAction = { selectCategory(null) }
+                    )
+                    selectedSection != null || selected != null -> EmptyState(
+                        icon = LumoIcons.LiveTv,
+                        title = "Sin canales en esta sección",
+                        message = "No hay canales en esta sección. Prueba con otra categoría o vuelve a todos.",
+                        actionLabel = "Ver todos los canales",
+                        onAction = { selectCategory(null) }
+                    )
+                    else -> EmptyState(
+                        icon = Icons.Rounded.FavoriteBorder,
+                        title = "Sin favoritos en vivo",
+                        message = "Abre un canal, pulsa OK y elige «Añadir a favoritos» para verlo aquí.",
+                        actionLabel = "Ver todos los canales",
+                        onAction = { selectCategory(null) }
+                    )
+                }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(236.dp),

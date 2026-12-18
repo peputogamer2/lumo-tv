@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import com.lumotv.iptv.data.xtream.XtreamApi
 import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.Sidebar
 import com.lumotv.iptv.ui.player.PlayerScreen
+import com.lumotv.iptv.ui.screens.AccountsScreen
 import com.lumotv.iptv.ui.screens.FavoritesScreen
 import com.lumotv.iptv.ui.screens.HomeScreen
 import com.lumotv.iptv.ui.screens.LiveScreen
@@ -33,6 +35,7 @@ import com.lumotv.iptv.ui.screens.SeriesDetailScreen
 import com.lumotv.iptv.ui.screens.SettingsScreen
 import com.lumotv.iptv.ui.screens.TextInputScreen
 import com.lumotv.iptv.ui.screens.VodScreen
+import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoTheme
 
 @Composable
@@ -44,6 +47,10 @@ fun LumoApp(repo: CatalogRepository) {
     val status by repo.status.collectAsStateWithLifecycle()
     val favorites by repo.favorites.collectAsStateWithLifecycle()
     val recents by repo.recents.collectAsStateWithLifecycle()
+    val progress by repo.progress.collectAsStateWithLifecycle()
+    val paletteId by repo.paletteId.collectAsStateWithLifecycle()
+
+    LaunchedEffect(paletteId) { Lumo.applyPalette(paletteId) }
 
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
     val current = stack.lastOrNull() ?: Route.Home
@@ -181,6 +188,7 @@ fun LumoApp(repo: CatalogRepository) {
                         Sidebar(
                             current = current,
                             onNavigate = { navigate(it) },
+                            onSearch = { startSearch(null) },
                             sourceName = activeSource?.name,
                             liveCount = catalog?.live?.size ?: 0,
                             loading = status is LoadStatus.Loading
@@ -189,14 +197,18 @@ fun LumoApp(repo: CatalogRepository) {
                             when (current) {
                                 Route.Home -> HomeScreen(
                                     catalog = catalog,
-                                    sourcesCount = sources.size,
+                                    sources = sources,
+                                    activeSourceId = activeSourceId,
                                     status = status,
                                     recents = recents,
+                                    progress = progress,
                                     onOpen = { openChannel(it) },
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                    onPlay = { ch, q, i -> play(ch, q, i) },
                                     onNavigate = { navigate(it) },
                                     onAddM3u = { startAddM3u() },
                                     onAddXtream = { startAddXtream() },
+                                    onSwitchSource = { id -> repo.setActiveSource(id) },
+                                    onSearch = { startSearch(null) },
                                     onRetry = { repo.loadActive(true) }
                                 )
                                 Route.Live -> LiveScreen(
@@ -212,6 +224,7 @@ fun LumoApp(repo: CatalogRepository) {
                                     kind = MediaKind.MOVIE,
                                     catalog = catalog,
                                     status = status,
+                                    progress = progress,
                                     onPlay = { ch, queue, index -> play(ch, queue, index) },
                                     onOpen = { openChannel(it) },
                                     onSearch = { startSearch(MediaKind.MOVIE) },
@@ -222,6 +235,7 @@ fun LumoApp(repo: CatalogRepository) {
                                     kind = MediaKind.SERIES,
                                     catalog = catalog,
                                     status = status,
+                                    progress = progress,
                                     onPlay = { ch, queue, index -> play(ch, queue, index) },
                                     onOpen = { openChannel(it) },
                                     onSearch = { startSearch(MediaKind.SERIES) },
@@ -231,6 +245,7 @@ fun LumoApp(repo: CatalogRepository) {
                                 is Route.SeriesDetail -> SeriesDetailScreen(
                                     series = current.series,
                                     repo = repo,
+                                    progress = progress,
                                     onPlay = { ch, queue, index -> play(ch, queue, index) }
                                 )
                                 Route.Favorites -> FavoritesScreen(
@@ -239,6 +254,22 @@ fun LumoApp(repo: CatalogRepository) {
                                     onOpen = { openChannel(it) },
                                     onToggleFavorite = { repo.toggleFavorite(it) },
                                     onGoLive = { navigate(Route.Live) }
+                                )
+                                Route.Accounts -> AccountsScreen(
+                                    sources = sources,
+                                    activeSourceId = activeSourceId,
+                                    catalog = catalog,
+                                    status = status,
+                                    onSelect = { id ->
+                                        if (id != activeSourceId) {
+                                            repo.setActiveSource(id)
+                                            navigate(Route.Home)
+                                        } else navigate(Route.Home)
+                                    },
+                                    onAddM3u = { startAddM3u() },
+                                    onAddXtream = { startAddXtream() },
+                                    onGoSettings = { navigate(Route.Settings) },
+                                    onRetry = { repo.loadActive(true) }
                                 )
                                 Route.Settings -> SettingsScreen(
                                     repo = repo,
@@ -265,6 +296,7 @@ fun LumoApp(repo: CatalogRepository) {
                                     kind = current.kind,
                                     catalog = catalog,
                                     favorites = favorites,
+                                    progress = progress,
                                     onOpen = { openChannel(it) },
                                     onEditQuery = { startSearch(current.kind) }
                                 )

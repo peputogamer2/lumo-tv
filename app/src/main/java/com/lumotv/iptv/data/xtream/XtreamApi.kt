@@ -5,6 +5,9 @@ import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.data.model.PlaylistSource
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.InputStreamReader
 import java.net.URLEncoder
 
 /**
@@ -65,21 +68,28 @@ object XtreamApi {
         source: PlaylistSource,
         categories: Map<String, String>,
         ext: String = "m3u8"
+    ): List<Channel> = runCatching {
+        parseLiveStreams(ByteArrayInputStream(json.toByteArray(Charsets.UTF_8)), source, categories, ext)
+    }.getOrElse { emptyList() }
+
+    fun parseLiveStreams(
+        input: InputStream,
+        source: PlaylistSource,
+        categories: Map<String, String>,
+        ext: String = "m3u8"
     ): List<Channel> {
-        val arr = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
-        val out = ArrayList<Channel>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val streamId = o.opt("stream_id")?.toString() ?: continue
+        val out = ArrayList<Channel>(4096)
+        StreamingJson.forEachObject(InputStreamReader(input, Charsets.UTF_8)) { o ->
+            val streamId = StreamingJson.asString(o["stream_id"]) ?: return@forEachObject
             out.add(
                 Channel(
                     id = "${source.id}:live:$streamId",
                     sourceId = source.id,
-                    name = o.optString("name").ifBlank { "Canal $streamId" },
+                    name = StreamingJson.asText(o["name"]).ifBlank { "Canal $streamId" },
                     url = liveUrl(source.url, source.username, source.password, streamId, ext),
-                    logo = o.optString("stream_icon"),
-                    group = categories[o.optString("category_id")] ?: "Sin categoría",
-                    tvgId = o.optString("epg_channel_id"),
+                    logo = StreamingJson.asText(o["stream_icon"]),
+                    group = categories[StreamingJson.asText(o["category_id"])] ?: "Sin categoría",
+                    tvgId = StreamingJson.asText(o["epg_channel_id"]),
                     kind = MediaKind.LIVE,
                     streamId = streamId
                 )
@@ -88,55 +98,70 @@ object XtreamApi {
         return out
     }
 
-    fun parseVodStreams(json: String, source: PlaylistSource, categories: Map<String, String>): List<Channel> {
-        val arr = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
-        val out = ArrayList<Channel>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val streamId = o.opt("stream_id")?.toString() ?: continue
-            val ext = o.optString("container_extension").ifBlank { "mp4" }
+    fun parseVodStreams(json: String, source: PlaylistSource, categories: Map<String, String>): List<Channel> =
+        runCatching {
+            parseVodStreams(ByteArrayInputStream(json.toByteArray(Charsets.UTF_8)), source, categories)
+        }.getOrElse { emptyList() }
+
+    fun parseVodStreams(
+        input: InputStream,
+        source: PlaylistSource,
+        categories: Map<String, String>
+    ): List<Channel> {
+        val out = ArrayList<Channel>(4096)
+        StreamingJson.forEachObject(InputStreamReader(input, Charsets.UTF_8)) { o ->
+            val streamId = StreamingJson.asString(o["stream_id"]) ?: return@forEachObject
+            val ext = StreamingJson.asText(o["container_extension"]).ifBlank { "mp4" }
             out.add(
                 Channel(
                     id = "${source.id}:movie:$streamId",
                     sourceId = source.id,
-                    name = o.optString("name").ifBlank { "Película $streamId" },
+                    name = StreamingJson.asText(o["name"]).ifBlank { "Película $streamId" },
                     url = movieUrl(source.url, source.username, source.password, streamId, ext),
-                    logo = o.optString("stream_icon"),
-                    group = categories[o.optString("category_id")] ?: "Sin categoría",
+                    logo = StreamingJson.asText(o["stream_icon"]),
+                    group = categories[StreamingJson.asText(o["category_id"])] ?: "Sin categoría",
                     kind = MediaKind.MOVIE,
                     streamId = streamId,
-                    rating = o.opt("rating")?.toString().orEmpty().takeIf { it != "null" }.orEmpty(),
-                    plot = o.optString("plot"),
-                    year = o.optString("year").ifBlank { o.optString("releaseDate").take(4) }
+                    rating = StreamingJson.asString(o["rating"])?.takeIf { it != "null" }.orEmpty(),
+                    plot = StreamingJson.asText(o["plot"]),
+                    year = StreamingJson.asText(o["year"]).ifBlank {
+                        StreamingJson.asText(o["releaseDate"]).take(4)
+                    }
                 )
             )
         }
         return out
     }
 
-    fun parseSeries(json: String, source: PlaylistSource, categories: Map<String, String>): List<Channel> {
-        val arr = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
-        val out = ArrayList<Channel>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val seriesId = o.opt("series_id")?.toString() ?: continue
-            val rating = listOf("rating", "rating_5based")
-                .mapNotNull { k -> o.opt(k)?.toString()?.takeIf { it != "null" && it.isNotBlank() } }
-                .firstOrNull()
-                .orEmpty()
+    fun parseSeries(json: String, source: PlaylistSource, categories: Map<String, String>): List<Channel> =
+        runCatching {
+            parseSeries(ByteArrayInputStream(json.toByteArray(Charsets.UTF_8)), source, categories)
+        }.getOrElse { emptyList() }
+
+    fun parseSeries(
+        input: InputStream,
+        source: PlaylistSource,
+        categories: Map<String, String>
+    ): List<Channel> {
+        val out = ArrayList<Channel>(4096)
+        StreamingJson.forEachObject(InputStreamReader(input, Charsets.UTF_8)) { o ->
+            val seriesId = StreamingJson.asString(o["series_id"]) ?: return@forEachObject
+            val rating = StreamingJson.asString(o["rating"])?.takeIf { it != "null" && it.isNotBlank() }
+                ?: StreamingJson.asString(o["rating_5based"])?.takeIf { it != "null" && it.isNotBlank() }
+                    .orEmpty()
             out.add(
                 Channel(
                     id = "${source.id}:series:$seriesId",
                     sourceId = source.id,
-                    name = o.optString("name").ifBlank { "Serie $seriesId" },
+                    name = StreamingJson.asText(o["name"]).ifBlank { "Serie $seriesId" },
                     url = "",
-                    logo = o.optString("cover").ifBlank { o.optString("stream_icon") },
-                    group = categories[o.optString("category_id")] ?: "Sin categoría",
+                    logo = StreamingJson.asText(o["cover"]).ifBlank { StreamingJson.asText(o["stream_icon"]) },
+                    group = categories[StreamingJson.asText(o["category_id"])] ?: "Sin categoría",
                     kind = MediaKind.SERIES,
                     seriesId = seriesId,
                     rating = rating,
-                    plot = o.optString("plot"),
-                    year = o.optString("releaseDate").take(4)
+                    plot = StreamingJson.asText(o["plot"]),
+                    year = StreamingJson.asText(o["releaseDate"]).take(4)
                 )
             )
         }

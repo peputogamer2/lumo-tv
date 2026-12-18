@@ -187,6 +187,9 @@ fun PlayerScreen(
     var numBuffer by remember(route) { mutableStateOf("") }
     var numStamp by remember(route) { mutableStateOf(0) }
     var numHint by remember(route) { mutableStateOf<String?>(null) }
+    var pendingResume by remember(route) { mutableStateOf(0L) }
+    var resumedChannelId by remember(route) { mutableStateOf<String?>(null) }
+    var resumeHint by remember(route) { mutableStateOf<String?>(null) }
     var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
 
     val rootFocus = remember { FocusRequester() }
@@ -195,6 +198,50 @@ fun PlayerScreen(
     val errorFirstButton = remember { FocusRequester() }
 
     val isLive = channel.kind == MediaKind.LIVE
+
+    fun saveVodProgress() {
+        if (channel.kind == MediaKind.LIVE) return
+        val dur = exo.duration
+        if (dur > 0 && dur != C.TIME_UNSET) {
+            repo.saveProgress(channel, exo.currentPosition.coerceAtLeast(0L), dur)
+        }
+    }
+
+    fun leave() {
+        saveVodProgress()
+        onExit()
+    }
+
+    LaunchedEffect(channel.id) {
+        if (channel.kind == MediaKind.LIVE) {
+            pendingResume = 0L
+            resumedChannelId = null
+        } else {
+            pendingResume = repo.progress.value[channel.id]?.takeIf { it.canResume }?.positionMs ?: 0L
+            resumedChannelId = null
+        }
+    }
+
+    LaunchedEffect(channel.id, isLive) {
+        if (!isLive) {
+            while (true) {
+                delay(5000)
+                saveVodProgress()
+            }
+        }
+    }
+
+    DisposableEffect(channel.id) {
+        val ch = channel
+        onDispose {
+            if (ch.kind != MediaKind.LIVE) {
+                val dur = exo.duration
+                if (dur > 0 && dur != C.TIME_UNSET) {
+                    repo.saveProgress(ch, exo.currentPosition.coerceAtLeast(0L), dur)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(channel.id, altFormat, prepareKey) {
         errorMessage = null
@@ -222,6 +269,17 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
+                val live = channel.kind == MediaKind.LIVE
+                if (state == Player.STATE_READY && !live && pendingResume > 0 && resumedChannelId != channel.id) {
+                    val target = pendingResume
+                    runCatching { exo.seekTo(target) }
+                    resumedChannelId = channel.id
+                    pendingResume = 0L
+                    resumeHint = "Reanudando en ${formatTime(target)}"
+                }
+                if (state == Player.STATE_ENDED && !live) {
+                    saveVodProgress()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -276,6 +334,7 @@ fun PlayerScreen(
     }
 
     fun tune(newIndex: Int, newChannel: Channel) {
+        if (newChannel.id != channel.id) saveVodProgress()
         if (newChannel.id != channel.id && index in queue.indices) prevIndex = index
         index = newIndex
         channel = newChannel
@@ -353,7 +412,7 @@ fun PlayerScreen(
                                 numBuffer = ""
                                 numHint = null
                             } else {
-                                onExit()
+                                leave()
                             }
                             handled = true
                         }
@@ -406,6 +465,7 @@ fun PlayerScreen(
                         }
                         Key.MediaPlayPause -> {
                             exo.playWhenReady = !exo.playWhenReady
+                            saveVodProgress()
                             handled = true
                         }
                         Key.MediaFastForward -> {
@@ -464,6 +524,12 @@ fun PlayerScreen(
         if (numHint != null) {
             delay(1800)
             numHint = null
+        }
+    }
+    LaunchedEffect(resumeHint) {
+        if (resumeHint != null) {
+            delay(2500)
+            resumeHint = null
         }
     }
     val clock by produceState(clockText()) {
@@ -662,6 +728,15 @@ fun PlayerScreen(
                         null,
                         focusRequester = if (!isLive) infoFirstButton else null
                     ) { resizeMode = nextResize(resizeMode) }
+                    if (!isLive) {
+                        OverlayButton("Desde el inicio", Icons.Rounded.Refresh) {
+                            exo.seekTo(0L)
+                            pendingResume = 0L
+                            resumedChannelId = channel.id
+                            repo.clearProgress(channel.id)
+                            resumeHint = null
+                        }
+                    }
                     OverlayButton(
                         if (isFavorite) "En favoritos ✓" else "Añadir a favoritos",
                         if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
@@ -696,6 +771,22 @@ fun PlayerScreen(
                 }
                 numHint?.let { hint ->
                     Text(hint, style = MaterialTheme.typography.titleMedium, color = Lumo.Danger)
+                }
+            }
+        }
+
+        if (!isLive && resumeHint != null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Lumo.Scrim)
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                resumeHint?.let { hint ->
+                    Text(hint, style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
                 }
             }
         }
@@ -778,7 +869,7 @@ fun PlayerScreen(
                         if (queue.size > 1) {
                             OverlayButton("Siguiente canal", Icons.Rounded.KeyboardArrowRight) { zap(1) }
                         }
-                        OverlayButton("Salir", Icons.Rounded.Close) { onExit() }
+                        OverlayButton("Salir", Icons.Rounded.Close) { leave() }
                     }
                 }
             }

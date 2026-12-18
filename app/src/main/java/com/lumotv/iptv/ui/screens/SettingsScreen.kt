@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -31,10 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.LoadStatus
@@ -46,6 +49,7 @@ import com.lumotv.iptv.ui.components.StatusBanner
 import com.lumotv.iptv.ui.components.TvButton
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
+import com.lumotv.iptv.ui.theme.LumoPalette
 import kotlinx.coroutines.delay
 
 @Composable
@@ -64,6 +68,8 @@ fun SettingsScreen(
 ) {
     val firstFocus = remember { FocusRequester() }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
+    val paletteId by repo.paletteId.collectAsStateWithLifecycle()
+    val progress by repo.progress.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         delay(170)
         runCatching { firstFocus.requestFocus() }
@@ -127,14 +133,48 @@ fun SettingsScreen(
                 TvButton("Archivo .m3u", onImportFile, icon = Icons.Rounded.Add, primary = false)
             }
         }
+        item(key = "appearance") {
+            Column(
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("APARIENCIA", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted)
+                Text("Color de acento de la interfaz", style = MaterialTheme.typography.bodySmall, color = Lumo.TextSecondary)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Lumo.palettes.chunked(4).forEach { rowPalettes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowPalettes.forEach { palette ->
+                                PaletteChip(
+                                    palette = palette,
+                                    active = paletteId == palette.id,
+                                    onClick = { repo.setPalette(palette.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item(key = "data-title") {
             Text("DATOS", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted, modifier = Modifier.padding(top = 8.dp))
         }
         item(key = "data-buttons") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvButton("Actualizar lista", { repo.loadActive(true) }, icon = Icons.Rounded.Refresh, primary = false)
-                TvButton("Limpiar historial", { repo.clearRecents() }, icon = Icons.Rounded.Delete, primary = false)
-                TvButton("Borrar favoritos", { repo.clearFavorites() }, icon = Icons.Rounded.Delete, primary = false)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvButton("Actualizar lista", { repo.loadActive(true) }, icon = Icons.Rounded.Refresh, primary = false)
+                    TvButton("Borrar progreso", { repo.clearAllProgress() }, icon = Icons.Rounded.Delete, primary = false)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TvButton("Limpiar historial", { repo.clearRecents() }, icon = Icons.Rounded.Delete, primary = false)
+                    TvButton("Borrar favoritos", { repo.clearFavorites() }, icon = Icons.Rounded.Delete, primary = false)
+                }
+                if (progress.isNotEmpty()) {
+                    Text(
+                        "${progress.size} ${if (progress.size == 1) "título" else "títulos"} con progreso guardado",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lumo.TextSecondary
+                    )
+                }
             }
         }
         item(key = "about") {
@@ -148,10 +188,56 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text("Acerca de Lumo TV", style = MaterialTheme.typography.titleMedium)
-                Text("Cliente IPTV para Android TV / Google TV · versión 1.1.0", style = MaterialTheme.typography.bodyMedium)
-                Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (HLS / TS / MP4)", style = MaterialTheme.typography.bodySmall)
+                Text("Cliente IPTV para Android TV / Google TV · versión 1.2.0", style = MaterialTheme.typography.bodyMedium)
+                Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (Media3): HLS / TS / MP4 · Solo streaming directo HTTP/HTTPS, sin P2P", style = MaterialTheme.typography.bodySmall)
+                Text("Lumo TV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
                 Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
             }
+        }
+    }
+}
+
+@Composable
+private fun PaletteChip(
+    palette: LumoPalette,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(12.dp)
+    FocusableSurface(
+        onClick = onClick,
+        shape = shape,
+        focusedScale = 1.06f,
+        background = if (active) Lumo.AccentSoft else Lumo.SurfaceHigh,
+        focusedBackground = if (active) Lumo.AccentSoft else Lumo.SurfaceSoft,
+        borderColor = Lumo.Accent
+    ) { focused ->
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(palette.accent, palette.accentDeep))),
+                contentAlignment = Alignment.Center
+            ) {
+                if (active) {
+                    Text(
+                        "✓",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onAccent
+                    )
+                }
+            }
+            Text(
+                palette.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
+                maxLines = 1
+            )
         }
     }
 }

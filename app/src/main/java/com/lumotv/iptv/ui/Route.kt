@@ -10,6 +10,7 @@ sealed interface Route {
     data object Series : Route
     data class SeriesDetail(val series: Channel) : Route
     data object Favorites : Route
+    data object Accounts : Route
     data object Settings : Route
     data class Search(val query: String, val kind: MediaKind?) : Route
     data class Player(val channel: Channel, val queue: List<Channel>, val index: Int) : Route
@@ -29,6 +30,7 @@ fun Route.navSection(): String? = when (this) {
     Route.Movies -> "movies"
     Route.Series, is Route.SeriesDetail -> "series"
     Route.Favorites -> "favorites"
+    Route.Accounts -> "accounts"
     Route.Settings -> "settings"
     is Route.Search -> null
     is Route.Player -> null

@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,30 +38,48 @@ import com.lumotv.iptv.ui.theme.Dimens
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 
+private class SidebarEntry(
+    val label: String,
+    val icon: ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit
+)
+
 @Composable
 fun Sidebar(
     current: Route,
     onNavigate: (Route) -> Unit,
+    onSearch: () -> Unit,
     sourceName: String?,
     liveCount: Int,
     loading: Boolean,
     modifier: Modifier = Modifier
 ) {
     val section = current.navSection()
+    val entries = listOf(
+        SidebarEntry("Inicio", Icons.Rounded.Home, section == Route.Home.navSection()) { onNavigate(Route.Home) },
+        SidebarEntry("TV en vivo", LumoIcons.LiveTv, section == Route.Live.navSection()) { onNavigate(Route.Live) },
+        SidebarEntry("Películas", LumoIcons.Movie, section == Route.Movies.navSection()) { onNavigate(Route.Movies) },
+        SidebarEntry("Series", LumoIcons.Series, section == Route.Series.navSection()) { onNavigate(Route.Series) },
+        SidebarEntry("Buscar", Icons.Rounded.Search, current is Route.Search) { onSearch() },
+        SidebarEntry("Favoritos", Icons.Rounded.Favorite, section == Route.Favorites.navSection()) { onNavigate(Route.Favorites) },
+        SidebarEntry("Cuentas", Icons.Rounded.Person, section == Route.Accounts.navSection()) { onNavigate(Route.Accounts) },
+        SidebarEntry("Ajustes", Icons.Rounded.Settings, section == Route.Settings.navSection()) { onNavigate(Route.Settings) }
+    )
     Column(
         modifier = modifier
             .fillMaxHeight()
             .width(Dimens.SidebarWidth)
             .background(Color(0x660A0C13))
-            .padding(horizontal = 12.dp, vertical = 18.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(listOf(Lumo.Accent, Lumo.AccentDeep))),
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(listOf(Lumo.Accent, Lumo.AccentDeep))),
                 contentAlignment = Alignment.Center
             ) {
                 Text("L", style = MaterialTheme.typography.titleLarge, color = Lumo.OnAccent)
@@ -69,48 +89,38 @@ fun Sidebar(
                 Text("IPTV", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent, letterSpacing = 3.sp)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        val entries: List<Triple<Route, String, ImageVector>> = listOf(
-            Triple(Route.Home, "Inicio", Icons.Rounded.Home),
-            Triple(Route.Live, "TV en vivo", LumoIcons.LiveTv),
-            Triple(Route.Movies, "Películas", LumoIcons.Movie),
-            Triple(Route.Series, "Series", LumoIcons.Series),
-            Triple(Route.Favorites, "Favoritos", Icons.Rounded.Favorite),
-            Triple(Route.Settings, "Ajustes", Icons.Rounded.Settings)
-        )
-        entries.forEach { (route, label, icon) ->
-            val selected = section == route.navSection()
+        entries.forEach { entry ->
             FocusableSurface(
-                onClick = { onNavigate(route) },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                onClick = entry.onClick,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
                 shape = RoundedCornerShape(11.dp),
                 focusedScale = 1.03f,
-                background = if (selected) Lumo.AccentSoft else Color.Transparent,
-                focusedBackground = if (selected) Lumo.AccentSoft else Lumo.SurfaceHigh,
+                background = if (entry.selected) Lumo.AccentSoft else Color.Transparent,
+                focusedBackground = if (entry.selected) Lumo.AccentSoft else Lumo.SurfaceHigh,
                 borderColor = Lumo.Accent
             ) { focused ->
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
                     Icon(
-                        imageVector = icon,
+                        imageVector = entry.icon,
                         contentDescription = null,
-                        tint = if (selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
+                        tint = if (entry.selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
                         modifier = Modifier.size(19.dp)
                     )
                     Text(
-                        text = label,
+                        text = entry.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
+                        color = if (entry.selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
                         maxLines = 1
                     )
                 }
             }
         }
         Spacer(Modifier.weight(1f))
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (loading) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spinner(size = 14.dp)

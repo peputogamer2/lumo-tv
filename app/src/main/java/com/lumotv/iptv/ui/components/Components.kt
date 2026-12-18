@@ -62,6 +62,7 @@ import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
+import kotlin.math.roundToInt
 
 fun kindLabel(kind: MediaKind): String = when (kind) {
     MediaKind.LIVE -> "EN VIVO"
@@ -258,6 +259,33 @@ fun CategoryChip(
     }
 }
 
+/** Barra de progreso fina (0f..1f) con colores del tema. */
+@Composable
+fun LumoProgressBar(
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    trackColor: Color = Lumo.Stroke,
+    color: Color = Lumo.Accent
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .height(4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(trackColor)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(clamped)
+                .fillMaxHeight()
+                .background(color)
+        )
+    }
+}
+
+private fun progressPercentLabel(progress: Float): String =
+    "${(progress.coerceIn(0f, 1f) * 100f).roundToInt()}%"
+
 @Composable
 fun Spinner(modifier: Modifier = Modifier, size: Dp = 26.dp) {
     CircularProgressIndicator(
@@ -444,7 +472,8 @@ fun PosterCard(
     subtitle: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    progress: Float? = null
 ) {
     Column(modifier = modifier) {
         FocusableSurface(
@@ -479,6 +508,28 @@ fun PosterCard(
                         Text("★ ${channel.rating.take(3)}", style = MaterialTheme.typography.labelSmall, color = Lumo.Warn)
                     }
                 }
+                val p = progress
+                if (p != null && p > 0.01f && p < 0.99f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xBB05070C))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(progressPercentLabel(p), style = MaterialTheme.typography.labelSmall, color = Lumo.TextPrimary)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .background(Color(0x9905070C))
+                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                    ) {
+                        LumoProgressBar(fraction = p, modifier = Modifier.fillMaxWidth())
+                    }
+                }
             }
         }
         Spacer(Modifier.height(7.dp))
@@ -506,7 +557,8 @@ fun RecentCard(
     subtitle: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    progress: Float? = null
 ) {
     FocusableSurface(
         onClick = onClick,
@@ -537,16 +589,30 @@ fun RecentCard(
                     }
                 )
             }
+            val p = progress
+            val showProgress = p != null && p > 0.01f && p < 0.99f
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    kindLabel(channel.kind),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when (channel.kind) {
-                        MediaKind.LIVE -> Lumo.Accent
-                        MediaKind.MOVIE -> Lumo.Warn
-                        else -> Color(0xFF8FA8FF)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        kindLabel(channel.kind),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (channel.kind) {
+                            MediaKind.LIVE -> Lumo.Accent
+                            MediaKind.MOVIE -> Lumo.Warn
+                            else -> Color(0xFF8FA8FF)
+                        },
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (showProgress && p != null) {
+                        Text(
+                            progressPercentLabel(p),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Lumo.Accent,
+                            maxLines = 1
+                        )
                     }
-                )
+                }
                 Text(
                     channel.name,
                     style = MaterialTheme.typography.titleSmall,
@@ -557,6 +623,15 @@ fun RecentCard(
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        val p = progress
+        if (p != null && p > 0.01f && p < 0.99f) {
+            LumoProgressBar(
+                fraction = p,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+            )
         }
     }
 }

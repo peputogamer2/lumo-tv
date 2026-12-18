@@ -87,7 +87,7 @@ class WebPortal {
 
     private fun respond(output: OutputStream, html: String) {
         val bytes = html.toByteArray(Charsets.UTF_8)
-        val headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        val headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.write(bytes)
         output.flush()
@@ -97,19 +97,20 @@ class WebPortal {
 
     private fun page(status: String, body: String, title: String): String = """
         <!doctype html><html lang='es'><head><meta charset='utf-8'>
-        <meta name='viewport' content='width=device-width,initial-scale=1'>
+        <meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content'>
         <meta name='theme-color' content='#0A0C13'>
         <title>$status · ${title.esc()}</title>
         <style>
-        body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#11162A,#0A0C13);color:#F4F7FF;display:flex;justify-content:center;padding:28px 18px}
-        main{width:100%;max-width:560px}
+        html,body{margin:0;padding:0;min-height:100%;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+        body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#11162A,#0A0C13);background-attachment:fixed;color:#F4F7FF;min-height:100vh;min-height:100dvh;box-sizing:border-box;touch-action:pan-y}
+        main{width:100%;max-width:560px;margin:0 auto;padding:24px 18px calc(32px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
         .brand{display:flex;align-items:center;gap:10px;margin-bottom:18px;font-weight:800;letter-spacing:2px;color:#26E6C3}
         .dot{width:34px;height:34px;border-radius:11px;background:#26E6C3;color:#04201B;display:grid;place-items:center;font-size:19px;letter-spacing:0}
-        h1{font-size:22px;margin:0 0 8px}
-        p{margin:6px 0 14px;color:#A8B1CE;font-size:15px}
-        textarea{width:100%;box-sizing:border-box;border:2px solid #2B3452;border-radius:14px;background:#141929;color:#F4F7FF;padding:14px;font-size:16px;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;outline:none}
+        h1{font-size:22px;margin:0 0 8px;overflow-wrap:anywhere}
+        p{margin:6px 0 14px;color:#A8B1CE;font-size:15px;overflow-wrap:anywhere}
+        textarea{width:100%;box-sizing:border-box;border:2px solid #2B3452;border-radius:14px;background:#141929;color:#F4F7FF;padding:14px;font-size:16px;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;outline:none;min-height:96px;display:block}
         textarea:focus{border-color:#26E6C3}
-        button{margin-top:14px;width:100%;border:0;border-radius:14px;background:#26E6C3;color:#04201B;font-weight:800;font-size:17px;padding:15px;cursor:pointer}
+        button{margin-top:14px;margin-bottom:8px;width:100%;border:0;border-radius:14px;background:#26E6C3;color:#04201B;font-weight:800;font-size:17px;padding:15px;cursor:pointer;touch-action:manipulation;display:block}
         .ok{color:#26E6C3;font-weight:700;font-size:18px}.muted{color:#6C7694;font-size:13px}
         </style></head><body><main>
         <div class='brand'><div class='dot'>L</div>LUMO TV</div>
