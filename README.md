@@ -42,6 +42,16 @@ HLS, MPEG-TS y MP4 con ExoPlayer (Media3).
 4. Dentro del reproductor: `OK` lista de canales · `◀ ▶` cambiar canal · `▲ ▼` controles · `Atrás` salir.
 5. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, limpiar historial/favoritos o borrar listas.
 
+## Listas recomendadas
+
+Listas públicas y gratuitas que ya vienen probadas, listas para pegar en **Lista M3U**:
+
+- **iptv-org Chile** (221 canales chilenos): `https://iptv-org.github.io/iptv/countries/cl.m3u`
+- **iptv-org Español** (2472 canales en español): `https://iptv-org.github.io/iptv/languages/spa.m3u`
+- **Free-TV/IPTV** (~2190 canales internacionales): `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8`
+
+Más opciones (Pluto TV ES/MX y la lista global de iptv-org) y pasos detallados en [docs/LISTAS.md](docs/LISTAS.md).
+
 ## Compilar
 
 ```powershell
