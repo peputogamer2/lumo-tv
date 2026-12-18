@@ -1,0 +1,270 @@
+package com.lumotv.iptv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lumotv.iptv.data.CatalogRepository
+import com.lumotv.iptv.data.model.Catalog
+import com.lumotv.iptv.data.model.LoadStatus
+import com.lumotv.iptv.data.model.PlaylistSource
+import com.lumotv.iptv.data.model.SourceType
+import com.lumotv.iptv.data.xtream.XtreamApi
+import com.lumotv.iptv.ui.components.FocusableSurface
+import com.lumotv.iptv.ui.components.StatusBanner
+import com.lumotv.iptv.ui.components.TvButton
+import com.lumotv.iptv.ui.theme.Lumo
+import com.lumotv.iptv.ui.theme.LumoIcons
+import kotlinx.coroutines.delay
+
+@Composable
+fun SettingsScreen(
+    repo: CatalogRepository,
+    sources: List<PlaylistSource>,
+    activeSourceId: String?,
+    activeSource: PlaylistSource?,
+    catalog: Catalog?,
+    status: LoadStatus,
+    onAddM3u: () -> Unit,
+    onAddXtream: () -> Unit,
+    onImportFile: () -> Unit,
+    onEditEpg: (PlaylistSource) -> Unit,
+    onRetry: () -> Unit
+) {
+    val firstFocus = remember { FocusRequester() }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        delay(170)
+        runCatching { firstFocus.requestFocus() }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "header") {
+            Column {
+                Text("Ajustes", style = MaterialTheme.typography.headlineSmall)
+                Text("Administra tus listas y preferencias", style = MaterialTheme.typography.bodySmall, color = Lumo.TextMuted)
+            }
+        }
+        if (status !is LoadStatus.Idle) {
+            item(key = "status") { StatusBanner(status, onRetry, Modifier.fillMaxWidth()) }
+        }
+        item(key = "lists-title") {
+            Text("TUS LISTAS", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted, modifier = Modifier.padding(top = 6.dp))
+        }
+        items(sources, key = { it.id }) { s ->
+            val isActive = s.id == (activeSourceId ?: sources.firstOrNull()?.id)
+            SourceRow(
+                source = s,
+                isActive = isActive,
+                catalog = if (isActive) catalog else null,
+                confirmDelete = confirmDelete == s.id,
+                onActivate = {
+                    confirmDelete = null
+                    repo.setActiveSource(s.id)
+                },
+                onRefresh = {
+                    confirmDelete = null
+                    if (!isActive) repo.setActiveSource(s.id)
+                    repo.loadActive(true)
+                },
+                onEpg = {
+                    confirmDelete = null
+                    onEditEpg(s)
+                },
+                onDelete = {
+                    if (confirmDelete == s.id) {
+                        confirmDelete = null
+                        repo.removeSource(s.id)
+                    } else {
+                        confirmDelete = s.id
+                    }
+                }
+            )
+        }
+        if (sources.isEmpty()) {
+            item(key = "no-sources") {
+                Text("Aún no tienes listas. Agrega la primera aquí abajo 👇", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        item(key = "add-buttons") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                TvButton("Lista M3U (URL)", onAddM3u, icon = Icons.Rounded.Add, focusRequester = firstFocus)
+                TvButton("Xtream Codes", onAddXtream, icon = Icons.Rounded.Add, primary = false)
+                TvButton("Archivo .m3u", onImportFile, icon = Icons.Rounded.Add, primary = false)
+            }
+        }
+        item(key = "data-title") {
+            Text("DATOS", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted, modifier = Modifier.padding(top = 8.dp))
+        }
+        item(key = "data-buttons") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvButton("Actualizar lista", { repo.loadActive(true) }, icon = Icons.Rounded.Refresh, primary = false)
+                TvButton("Limpiar historial", { repo.clearRecents() }, icon = Icons.Rounded.Delete, primary = false)
+                TvButton("Borrar favoritos", { repo.clearFavorites() }, icon = Icons.Rounded.Delete, primary = false)
+            }
+        }
+        item(key = "about") {
+            Column(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Lumo.Surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text("Acerca de Lumo TV", style = MaterialTheme.typography.titleMedium)
+                Text("Cliente IPTV para Android TV / Google TV · versión 1.0.0", style = MaterialTheme.typography.bodyMedium)
+                Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (HLS / TS / MP4)", style = MaterialTheme.typography.bodySmall)
+                Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(
+    source: PlaylistSource,
+    isActive: Boolean,
+    catalog: Catalog?,
+    confirmDelete: Boolean,
+    onActivate: () -> Unit,
+    onRefresh: () -> Unit,
+    onEpg: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (isActive) Lumo.SurfaceHigh else Lumo.Surface)
+            .border(if (isActive) 1.5.dp else 1.dp, if (isActive) Lumo.AccentDeep else Lumo.Stroke, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Lumo.SurfaceSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (source.type == SourceType.XTREAM) LumoIcons.Movie else LumoIcons.LiveTv,
+                    contentDescription = null,
+                    tint = Lumo.Accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        source.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isActive) {
+                        Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Lumo.AccentSoft).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                            Text("ACTIVA", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent)
+                        }
+                    }
+                }
+                Text(
+                    if (source.type == SourceType.XTREAM) "Xtream Codes · ${XtreamApi.normalizeServer(source.url)}"
+                    else "M3U · ${source.url.take(80)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lumo.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isActive && catalog != null) {
+                    Text(
+                        "${catalog.live.size} canales · ${catalog.movies.size} películas · ${catalog.series.size} series" +
+                            if (source.epgUrl.isNotBlank()) " · EPG propio" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lumo.TextSecondary
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!isActive) SmallButton("Activar", Icons.Rounded.Refresh, onActivate, primary = true)
+            if (isActive) SmallButton("Actualizar", Icons.Rounded.Refresh, onRefresh, primary = true)
+            SmallButton(if (source.epgUrl.isBlank()) "Agregar EPG" else "Editar EPG", null, onEpg)
+            SmallButton(if (confirmDelete) "¿Confirmar borrar?" else "Eliminar", Icons.Rounded.Delete, onDelete, danger = confirmDelete)
+        }
+    }
+}
+
+@Composable
+private fun SmallButton(
+    label: String,
+    icon: ImageVector?,
+    onClick: () -> Unit,
+    primary: Boolean = false,
+    danger: Boolean = false
+) {
+    FocusableSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = 1.05f,
+        background = if (primary) Lumo.Accent else Lumo.SurfaceSoft,
+        focusedBackground = if (primary) Lumo.Accent else if (danger) Color(0x33FF5C7A) else Lumo.SurfaceSoft,
+        borderColor = if (danger) Lumo.Danger else Lumo.Accent
+    ) { focused ->
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (primary) Lumo.OnAccent else if (danger && focused) Lumo.Danger else if (focused) Lumo.Accent else Lumo.TextSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (primary) Lumo.OnAccent else if (danger) (if (focused) Lumo.Danger else Lumo.TextSecondary) else if (focused) Lumo.Accent else Lumo.TextPrimary
+            )
+        }
+    }
+}

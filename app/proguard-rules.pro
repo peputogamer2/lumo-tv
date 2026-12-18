@@ -1,0 +1,5 @@
+-dontwarn org.slf4j.**
+-dontwarn kotlinx.**
+-keep class okhttp3.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

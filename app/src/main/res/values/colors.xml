@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lumo_bg">#0A0C13</color>
+    <color name="lumo_accent">#26E6C3</color>
+    <color name="lumo_on_accent">#04201B</color>
+</resources>
