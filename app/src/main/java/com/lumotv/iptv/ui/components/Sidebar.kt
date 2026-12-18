@@ -1,5 +1,10 @@
 package com.lumotv.iptv.ui.components
 
+import androidx.compose.foundation.layout.fillMaxSize
+import com.lumotv.iptv.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -84,11 +89,19 @@ fun Sidebar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Logo: lonco mapuche sobre un círculo teñido con la paleta activa.
             Box(
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(listOf(Lumo.Accent, Lumo.AccentDeep))),
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Lumo.AccentDeep, Lumo.Bg))),
                 contentAlignment = Alignment.Center
             ) {
-                Text("C", style = MaterialTheme.typography.titleLarge, color = Lumo.OnAccent)
+                Image(
+                    painter = painterResource(R.drawable.ic_lonco),
+                    contentDescription = "Chanta IPTV",
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             Column {
                 Text("CHANTA", style = MaterialTheme.typography.titleLarge, maxLines = 1)

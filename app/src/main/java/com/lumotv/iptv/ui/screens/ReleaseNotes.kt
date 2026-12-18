@@ -1,7 +1,7 @@
 package com.lumotv.iptv.ui.screens
 
 /** Versión actual de Chanta IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
-const val CURRENT_VERSION = "1.3.0"
+const val CURRENT_VERSION = "1.3.1"
 
 /** Novedades de una versión. */
 data class ReleaseNote(
@@ -16,6 +16,20 @@ data class ReleaseNote(
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
+        ReleaseNote(
+            version = "1.3.1",
+            title = "Zapping más cómodo, nuevo lonco y portal que se actualiza solo",
+            items = listOf(
+                "En TV en vivo ahora cambias de canal con ▲ ▼ (▲ hacia los primeros, ▼ hacia los últimos) y puedes apretar seguido: ya no se abren los controles en cada cambio. También funcionan las teclas CH+ / CH− del control.",
+                "Al cambiar de canal aparece un cartel arriba con el número, el nombre y el programa actual, que se oculta solo. ◀ ▶ en TV en vivo abre los controles.",
+                "En películas y episodios ◀ ▶ adelanta y retrocede sin abrir los controles. Mientras mantienes apretado se va viendo la imagen del punto al que llegas, con una barra de progreso y el minuto; al soltar sigue reproduciendo desde ahí.",
+                "Se quitaron los botones que sobraban en el reproductor (Retroceder/Adelantar 10 s y Canal anterior; ⏮ del control sigue volviendo al último canal).",
+                "Nuevo logo: un lonco mapuche más realista, con trarilonko y makuñ, también junto al nombre en el menú.",
+                "Portal del celular: ya no hay que recargar la página. Déjala abierta y cada dato que pida la TV (servidor, usuario, contraseña…) aparece solo; al enviarlo se confirma en la TV. Escanea el QR que aparece en la pantalla de escritura o en Ajustes → Escribir desde el celular.",
+                "7 fondos nuevos: Cordillera, Estrellas, Telar, Prisma, Nebulosa, Puntos y Lluvia del sur.",
+                "8 colores nuevos: Celeste, Turquesa, Lima, Coral, Magenta, Plata, Vino y Ámbar."
+            )
+        ),
         ReleaseNote(
             version = "1.3.0",
             title = "Chanta IPTV: nuevo nombre, fondos a tu color y más control",

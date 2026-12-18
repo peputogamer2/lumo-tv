@@ -244,6 +244,42 @@ fun SettingsScreen(
                 TvButton("Archivo .m3u", onImportFile, icon = Icons.Rounded.Add, primary = false)
             }
         }
+        item(key = "phone_portal") {
+            // Portal del celular: muestra el QR para dejar el teléfono conectado; cuando la TV
+            // pida un texto (URL, usuario, contraseña…) aparece solo en la página del celular.
+            var portalUrl by remember { mutableStateOf<String?>(null) }
+            var portalFailed by remember { mutableStateOf(false) }
+            Column(
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ESCRIBIR DESDE EL CELULAR", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted)
+                Text(
+                    "Escanea el QR con el celular (misma Wi-Fi) y deja la página abierta: cada vez que la TV pida un texto podrás escribirlo ahí.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lumo.TextSecondary
+                )
+                val url = portalUrl
+                if (url == null) {
+                    TvButton("Mostrar QR del portal", {
+                        portalUrl = com.lumotv.iptv.data.WebPortal.ensureRunning()
+                        portalFailed = portalUrl == null
+                    }, icon = LumoIcons.Phone, primary = false)
+                    if (portalFailed) {
+                        Text("No se pudo abrir el portal. Revisa que la TV esté conectada a la Wi-Fi.", style = MaterialTheme.typography.bodySmall, color = Lumo.Danger)
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        com.lumotv.iptv.ui.components.QrCode(url, size = 120.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(url, style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
+                            Text("Se apaga solo tras 5 minutos sin uso.", style = MaterialTheme.typography.bodySmall, color = Lumo.TextMuted)
+                            TvButton("Ocultar QR", { portalUrl = null }, primary = false)
+                        }
+                    }
+                }
+            }
+        }
         item(key = "appearance") {
             Column(
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
@@ -676,6 +712,13 @@ private fun backgroundSwatch(style: BackgroundStyle, hasImage: Boolean): Brush =
     BackgroundStyle.AURORA -> Brush.linearGradient(listOf(Lumo.Accent.copy(alpha = 0.9f), Lumo.Glow.copy(alpha = 0.85f)))
     BackgroundStyle.TEXTURA -> Brush.linearGradient(listOf(Lumo.BgTop, Lumo.Accent.copy(alpha = 0.8f)))
     BackgroundStyle.ONDAS -> Brush.verticalGradient(listOf(Lumo.Accent.copy(alpha = 0.8f), Lumo.Bg, Lumo.Glow.copy(alpha = 0.8f)))
+    BackgroundStyle.CORDILLERA -> Brush.verticalGradient(listOf(Lumo.Glow.copy(alpha = 0.7f), Lumo.Accent.copy(alpha = 0.5f), Lumo.Bg))
+    BackgroundStyle.ESTRELLAS -> Brush.radialGradient(listOf(Lumo.Accent.copy(alpha = 0.55f), Lumo.Bg))
+    BackgroundStyle.TELAR -> Brush.verticalGradient(listOf(Lumo.Bg, Lumo.Accent.copy(alpha = 0.7f), Lumo.Bg, Lumo.Glow.copy(alpha = 0.7f), Lumo.Bg))
+    BackgroundStyle.NEBULOSA -> Brush.radialGradient(listOf(Lumo.Glow.copy(alpha = 0.6f), Lumo.Accent.copy(alpha = 0.4f), Lumo.Bg))
+    BackgroundStyle.PUNTOS -> Brush.verticalGradient(listOf(Lumo.Accent.copy(alpha = 0.5f), Lumo.Bg))
+    BackgroundStyle.LLUVIA -> Brush.linearGradient(listOf(Lumo.Bg, Lumo.Glow.copy(alpha = 0.5f), Lumo.Bg))
+    BackgroundStyle.PRISMA -> Brush.linearGradient(listOf(Lumo.Bg, Lumo.Accent.copy(alpha = 0.7f), Lumo.Bg, Lumo.Glow.copy(alpha = 0.6f)))
     BackgroundStyle.IMAGEN ->
         if (hasImage) Brush.linearGradient(listOf(Lumo.Glow, Lumo.Accent))
         else Brush.linearGradient(listOf(Lumo.SurfaceHigh, Lumo.SurfaceSoft))

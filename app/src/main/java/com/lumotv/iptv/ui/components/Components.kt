@@ -97,6 +97,13 @@ fun LumoBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.
             BackgroundStyle.AURORA -> AuroraBackdrop()
             BackgroundStyle.TEXTURA -> TexturaBackdrop()
             BackgroundStyle.ONDAS -> OndasBackdrop()
+            BackgroundStyle.CORDILLERA -> CordilleraBackdrop()
+            BackgroundStyle.ESTRELLAS -> EstrellasBackdrop()
+            BackgroundStyle.TELAR -> TelarBackdrop()
+            BackgroundStyle.PRISMA -> PrismaBackdrop()
+            BackgroundStyle.NEBULOSA -> NebulosaBackdrop()
+            BackgroundStyle.PUNTOS -> PuntosBackdrop()
+            BackgroundStyle.LLUVIA -> LluviaBackdrop()
             BackgroundStyle.IMAGEN -> ImagenBackdrop(imagePath)
         }
         content()

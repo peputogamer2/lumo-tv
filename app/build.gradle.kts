@@ -12,15 +12,16 @@ android {
         applicationId = "com.lumotv.iptv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            // En GitHub (CI_UNSIGNED=1) se compila sin firmar; la firma se hace aparte con la clave de siempre.
+            signingConfig = if (System.getenv("CI_UNSIGNED") == "1") null else signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -76,6 +77,8 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Solo para dibujar el QR del portal web (sin dependencias de Android).
+    implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 

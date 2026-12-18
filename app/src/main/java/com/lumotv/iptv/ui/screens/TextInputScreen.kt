@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import com.lumotv.iptv.data.WebPortal
 import com.lumotv.iptv.ui.TextInputRequest
 import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.LumoBackground
+import com.lumotv.iptv.ui.components.QrCode
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 import kotlinx.coroutines.delay
@@ -76,15 +78,24 @@ fun TextInputScreen(
     var text by remember(request) { mutableStateOf(request.initial) }
     var symbols by remember { mutableStateOf(false) }
     val doneFocus = remember { FocusRequester() }
-    val portal = remember { WebPortal() }
     var portalUrl by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val currentOnDone by rememberUpdatedState(onDone)
 
+    // El portal es compartido y sigue encendido entre campos: el celular ve cada nuevo pedido
+    // (servidor → usuario → contraseña) sin recargar. Lo que llega del celular se confirma solo.
     DisposableEffect(request) {
-        val ok = portal.start(request.title, request.hint) { received -> mainHandler.post { text = received } }
-        val ip = WebPortal.lanIp()
-        portalUrl = if (ok && ip != null) "http://$ip:${portal.port}" else null
-        onDispose { portal.stop() }
+        var delivered = false
+        portalUrl = WebPortal.prompt(request.title, request.hint) { received ->
+            mainHandler.post {
+                if (!delivered) {
+                    delivered = true
+                    text = received
+                    currentOnDone(received)
+                }
+            }
+        }
+        onDispose { WebPortal.idle() }
     }
 
     LaunchedEffect(Unit) {
@@ -124,10 +135,14 @@ fun TextInputScreen(
                             .background(Lumo.AccentSoft)
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
-                        Icon(LumoIcons.Phone, contentDescription = null, tint = Lumo.Accent, modifier = Modifier.size(20.dp))
+                        QrCode(url, size = 64.dp)
                         Column {
-                            Text("¿Cómodo desde el celular? Abre esta dirección:", style = MaterialTheme.typography.labelSmall, color = Lumo.TextSecondary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(LumoIcons.Phone, contentDescription = null, tint = Lumo.Accent, modifier = Modifier.size(18.dp))
+                                Text("Escanea o abre en el celular:", style = MaterialTheme.typography.labelSmall, color = Lumo.TextSecondary)
+                            }
                             Text(url, style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
+                            Text("Deja la página abierta: se actualiza sola", style = MaterialTheme.typography.labelSmall, color = Lumo.TextMuted)
                         }
                     }
                 }

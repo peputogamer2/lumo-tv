@@ -1,6 +1,6 @@
 # Chanta IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
 
-**Versión actual: v1.3.0** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.0/chanta-iptv.apk)
+**Versión actual: v1.3.1** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.1/chanta-iptv.apk)
 
 > Antes llamado Lumo TV. El paquete Android (`com.lumotv.iptv`) se mantiene igual para que la actualización desde v1.2.1 se instale encima sin perder listas, favoritos ni progreso.
 
@@ -30,7 +30,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 - **Búsqueda global**: se ejecuta en segundo plano, es insensible a mayúsculas y tildes, y agrupa resultados en **Canales / Películas / Series**.
 - **Colores y fondos configurables (v1.3.0)**: 8 paletas de acento (**Menta, Violeta, Azul, Naranja, Rosa, Rojo, Verde, Dorado**) en **Ajustes → Apariencia**; los botones, superficies y fondos se tiñen juntos con esa paleta. Fondos predeterminados **Plano, Aurora, Textura mapuche y Ondas**, más la opción de **elegir tu propia imagen de fondo** (se oscurece un poco para mantener la legibilidad).
 - **Teclado en pantalla + portal web desde el celular**: al pedir una URL, la TV muestra `http://IP_DEL_TV:8787`; abres esa dirección en el celular y pegas la URL M3U larga con el teclado del teléfono. Adiós a escribir 120 caracteres con el control.
-- **Reproductor ExoPlayer / Media3** (no VLC): `◀ ▶` cambia de canal dentro de la sección actual (zapping), `OK` abre la lista de canales, `▲ ▼` muestra controles, `Atrás` sale. En el OSD: **Opciones** (proporción **Ajustar / Rellenar / Zoom / 16:9 / 4:3**, pista de **audio** y **subtítulos** si el contenido los trae), favorito, EPG, **Sinopsis** si hay, “Canal anterior” y “Desde el inicio” en películas/episodios. Escribe `0-9` para sintonizar por número de canal (`OK` confirma al instante) y usa `⏮` (`MediaPrevious`) o el botón “Canal anterior” para volver al último canal visto. En películas/episodios `◀ ▶` = ±10 s. Reintento automático y fallback `.m3u8` ↔ `.ts`. Soporta HLS, MPEG-TS y MP4.
+- **Reproductor ExoPlayer / Media3** (no VLC): `▲ ▼` (o CH+/CH−) cambia de canal dentro de la sección actual (zapping, sin abrir controles), `OK` abre la lista de canales, `◀ ▶` muestra controles, `Atrás` sale. En el OSD: **Opciones** (proporción **Ajustar / Rellenar / Zoom / 16:9 / 4:3**, pista de **audio** y **subtítulos** si el contenido los trae), favorito, EPG, **Sinopsis** si hay, “Canal anterior” y “Desde el inicio” en películas/episodios. Escribe `0-9` para sintonizar por número de canal (`OK` confirma al instante) y usa `⏮` (`MediaPrevious`) o el botón “Canal anterior” para volver al último canal visto. En películas/episodios `◀ ▶` = ±10 s sin abrir controles. Reintento automático y fallback `.m3u8` ↔ `.ts`. Soporta HLS, MPEG-TS y MP4.
 - **Favoritos**, **Multi-lista** (varias listas guardadas, activar/actualizar/borrar, EPG propio opcional por lista).
 - **Headers por canal**: respeta `#EXTVLCOPT` (User-Agent/Referer), `#KODIPROP` y `|User-Agent=…` típicos de listas M3U.
 
@@ -61,10 +61,18 @@ para manejarse **solo con el control remoto (D-pad)**.
 4. En **Películas** o **Series** elige categoría en el panel lateral (o **♥ Favoritos**); si el foco está sobre un título con sinopsis, pulsa **Sinopsis**; al salir de una película o episodio queda el progreso y aparece en **Continuar viendo**. En el OSD usa **Desde el inicio** para reiniciar.
 5. **Buscar** (Sidebar, Home o la tecla **Menú ☰** del control) busca en canales, películas y series a la vez, sin importar tildes ni mayúsculas. **Cuentas** (Sidebar) cambia de lista al instante.
 6. **Carpetas**: en el Sidebar entra a **Carpetas** → **Nueva carpeta** (ponle el nombre que quieras; puedes crear todas las que necesites). Dentro de una carpeta usa **Añadir contenido** para buscar y guardar canales, películas o series; con **Renombrar**, **Eliminar** y el corazón la administras, y **Favorito** la fija en Inicio/Favoritos. El interruptor **Incluir carpetas en el buscador global** decide si el buscador general busca también en tus carpetas; la búsqueda dentro de Carpetas y de cada carpeta funciona siempre.
-7. Dentro del reproductor: `OK` lista de canales · `◀ ▶` cambiar canal dentro de la sección actual (zapping) o ±10 s en VOD · tecla de pausa `⏯` pausa/continúa · `0-9` canal directo (`OK` confirma) · `⏮` último canal · `▲ ▼` controles · **Pistas y proporción** para proporción, audio y subtítulos · **Sinopsis** si la lista la trae · **Guardar en carpeta** para guardar lo que estás viendo · `Atrás` sale.
+7. Dentro del reproductor: `OK` lista de canales · `▲ ▼` cambiar canal dentro de la sección actual (zapping) · `◀ ▶` ±10 s en VOD · tecla de pausa `⏯` pausa/continúa · `0-9` canal directo (`OK` confirma) · `⏮` último canal · `◀ ▶` controles en vivo (`▲ ▼` en VOD) · **Pistas y proporción** para proporción, audio y subtítulos · **Sinopsis** si la lista la trae · **Guardar en carpeta** para guardar lo que estás viendo · `Atrás` sale.
 8. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, cambiar el color de los botones y el fondo de pantalla en **Apariencia**, revisar **Actualizaciones** (versión instalada, interruptor de automáticas, **Buscar actualización** y **Actualizar**), **Ver novedades**, **Último cierre inesperado**, borrar el progreso de reproducción, limpiar historial/favoritos o borrar listas.
 
 ## Novedades
+
+### v1.3.1 (versionCode 6) — Zapping más cómodo, nuevo lonco y portal que se actualiza solo
+- En TV en vivo `▲ ▼` (o CH+/CH−) cambia de canal sin abrir los controles; un cartel muestra número, nombre y programa actual. `◀ ▶` en vivo abre los controles.
+- En películas/episodios `◀ ▶` adelanta/retrocede sin abrir los controles, con vista previa del fotograma (saltos a fotogramas clave mientras se mantiene apretado), barra de progreso y minuto; al soltar hace el salto exacto y sigue reproduciendo.
+- Fuera los botones Retroceder/Adelantar 10 s y Canal anterior del OSD (`⏮` sigue funcionando).
+- Logo nuevo: lonco mapuche más realista (trarilonko y makuñ) en ícono, banner y junto al nombre en el Sidebar. Fuente del dibujo en `scripts/logo/art.py` (`python3 scripts/logo/gen.py salida app/src/main/res` regenera los vectores).
+- Portal web persistente: la página del celular consulta `/state` cada segundo y se actualiza sola en cada campo; lo enviado se confirma directo en la TV. QR en la pantalla de escritura y en **Ajustes → Escribir desde el celular** (dependencia `com.google.zxing:core`).
+- 7 fondos nuevos (Cordillera, Estrellas, Telar, Prisma, Nebulosa, Puntos, Lluvia del sur) y 8 colores nuevos (Celeste, Turquesa, Lima, Coral, Magenta, Plata, Vino, Ámbar).
 
 ### v1.3.0 (versionCode 5) — Chanta IPTV: nuevo nombre, fondos a tu color y más control
 - **La app ahora se llama Chanta IPTV**, con nuevo logo de un lonco mapuche en el ícono y el banner. El paquete Android y las preferencias se mantienen para actualizar desde v1.2.1 sin perder datos.

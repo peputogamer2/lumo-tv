@@ -94,6 +94,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -202,8 +203,6 @@ private fun mediaGlyph(name: String, pathData: String): ImageVector =
     ).build()
 
 private val PauseIcon: ImageVector by lazy { mediaGlyph("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z") }
-private val RewindIcon: ImageVector by lazy { mediaGlyph("FastRewind", "M11,18V6l-8.5,6 8.5,6zM11.5,12l8.5,6V6l-8.5,6z") }
-private val ForwardIcon: ImageVector by lazy { mediaGlyph("FastForward", "M4,18l8.5,-6L4,6v12zM13,6v12l8.5,-6L13,6z") }
 
 private val TrackLanguageNames = mapOf(
     "es" to "Español", "spa" to "Español",
@@ -325,9 +324,9 @@ private fun digitForKey(key: Key): Char? = when (key) {
 
 /**
  * Pantalla completa de reproducción (ExoPlayer / Media3).
- *  - En vivo: ◀ ▶ cambia de canal (zapping), 0-9 zap directo (OK confirma), ⏮ canal anterior,
- *    OK abre la lista de canales, ▲▼ abre controles.
- *  - VOD: ◀ ▶ retrocede/avanza 10 s, ▲▼/OK muestra controles.
+ *  - En vivo: ▲ ▼ cambia de canal (zapping, ▲ hacia los primeros), ◀ ▶ muestra controles, 0-9 zap directo (OK confirma), ⏮ canal anterior,
+ *    OK abre la lista de canales. El zapping muestra un cartel sin abrir los controles.
+ *  - VOD: ◀ ▶ retrocede/avanza 10 s sin abrir controles, ▲▼/OK muestra controles.
  *  - Si falla el formato (p. ej. .m3u8) reintenta y prueba la variante (.ts) automáticamente.
  */
 @OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
@@ -359,7 +358,10 @@ fun PlayerScreen(
     var playbackState by remember(route) { mutableStateOf(Player.STATE_BUFFERING) }
     var isPlaying by remember(route) { mutableStateOf(true) }
     var errorMessage by remember(route) { mutableStateOf<String?>(null) }
-    var overlay by remember(route) { mutableStateOf(if (initialChannel.kind == MediaKind.LIVE) Overlay.INFO else Overlay.NONE) }
+    var overlay by remember(route) { mutableStateOf(Overlay.NONE) }
+    // Cartel liviano (sin botones) con número y nombre del canal al hacer zapping.
+    var zapStamp by remember(route) { mutableStateOf(if (initialChannel.kind == MediaKind.LIVE) 1 else 0) }
+    var zapBannerVisible by remember(route) { mutableStateOf(initialChannel.kind == MediaKind.LIVE) }
     var overlayStamp by remember(route) { mutableStateOf(0) }
     var prevIndex by remember(route) { mutableStateOf<Int?>(null) }
     var numBuffer by remember(route) { mutableStateOf("") }
@@ -373,6 +375,12 @@ fun PlayerScreen(
     var seekHoldDir by remember(route) { mutableStateOf(0) }
     var seekHoldJob by remember(route) { mutableStateOf<Job?>(null) }
     var seekHint by remember(route) { mutableStateOf<String?>(null) }
+    // Vista previa al adelantar: mientras se mantiene ◀ ▶ el video queda en pausa y salta a
+    // fotogramas clave (rápidos de cargar), así se ve la imagen del punto al que vas llegando.
+    var seekTarget by remember(route) { mutableStateOf<Long?>(null) }
+    var seekFrac by remember(route) { mutableStateOf<Float?>(null) }
+    var seekWasPlaying by remember(route) { mutableStateOf(true) }
+    var lastPreviewSeekAt by remember(route) { mutableStateOf(0L) }
     // La proporción elegida se conserva al cambiar de canal dentro del reproductor
     // (remember sin key) y vuelve a Ajustar al salir y entrar de nuevo.
     var aspectPreset by remember { mutableStateOf(AspectPreset.FIT) }
@@ -427,6 +435,17 @@ fun PlayerScreen(
         seekHoldJob = null
         seekHoldDir = 0
         seekHeldKey = null
+        // Al soltar: salto exacto al punto elegido y se retoma la reproducción si estaba andando.
+        val target = seekTarget
+        if (target != null) {
+            seekTarget = null
+            runCatching {
+                exo.setSeekParameters(SeekParameters.DEFAULT)
+                exo.seekTo(target)
+                exo.playWhenReady = seekWasPlaying
+            }
+            isPlaying = seekWasPlaying
+        }
     }
 
     fun leave() {
@@ -665,12 +684,17 @@ fun PlayerScreen(
         numHint = null
     }
 
+    /** Muestra el cartel del canal unos segundos sin abrir los controles (no roba el foco). */
+    fun showZapBanner() {
+        zapStamp += 1
+        zapBannerVisible = true
+    }
+
     fun zap(dir: Int) {
         if (queue.size <= 1) return
         val next = ((index + dir) % queue.size + queue.size) % queue.size
         tune(next, queue[next])
-        overlayStamp += 1
-        overlay = Overlay.INFO
+        showZapBanner()
     }
 
     fun goPrevious() {
@@ -678,8 +702,7 @@ fun PlayerScreen(
         if (prev !in queue.indices) return
         if (queue[prev].id == channel.id) return
         tune(prev, queue[prev])
-        overlayStamp += 1
-        overlay = Overlay.INFO
+        showZapBanner()
     }
 
     fun commitNumber() {
@@ -689,8 +712,7 @@ fun PlayerScreen(
         val idx = ChannelEntry.resolveIndex(typed, queue.size)
         if (idx != null) {
             if (queue[idx].id != channel.id) tune(idx, queue[idx])
-            overlayStamp += 1
-            overlay = Overlay.INFO
+            if (overlay == Overlay.INFO) overlayStamp += 1 else showZapBanner()
             numHint = null
         } else {
             numHint = "No existe el canal $typed (1–${queue.size})"
@@ -713,11 +735,6 @@ fun PlayerScreen(
         overlay = Overlay.NONE
     }
 
-    fun seek(deltaMs: Long) {
-        val dur = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: Long.MAX_VALUE
-        exo.seekTo((exo.currentPosition + deltaMs).coerceIn(0L, dur))
-    }
-
     fun togglePause() {
         exo.playWhenReady = !exo.playWhenReady
         isPlaying = exo.playWhenReady
@@ -726,9 +743,30 @@ fun PlayerScreen(
 
     /** Aplica un salto de ±deltaMs y muestra cuánto se acumuló mientras se mantiene apretado. */
     fun applySeek(dir: Int, deltaMs: Long, totalMs: Long) {
-        seek(dir * deltaMs)
+        val dur = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET }
+        if (seekTarget == null) {
+            // Primer salto de esta pulsación: pausa y modo «fotograma clave» para la vista previa.
+            seekWasPlaying = exo.playWhenReady
+            runCatching {
+                exo.playWhenReady = false
+                exo.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            }
+            seekTarget = exo.currentPosition.coerceAtLeast(0L)
+            lastPreviewSeekAt = 0L
+        }
+        val target = ((seekTarget ?: 0L) + dir * deltaMs).coerceIn(0L, dur ?: Long.MAX_VALUE)
+        seekTarget = target
+        // No saturar la red: como máximo una búsqueda de vista previa cada ~250 ms.
+        val now = System.currentTimeMillis()
+        if (now - lastPreviewSeekAt >= 250L) {
+            lastPreviewSeekAt = now
+            runCatching { exo.seekTo(target) }
+        }
         val secs = (totalMs / 1000L).coerceAtLeast(1L)
-        seekHint = if (dir > 0) "Adelantando +$secs s" else "Retrocediendo −$secs s"
+        val label = if (dir > 0) "Adelantando +$secs s" else "Retrocediendo −$secs s"
+        // Muestra también dónde vas a quedar (p. ej. «→ 42:10 / 1:48:30») y una barra de progreso.
+        seekFrac = dur?.let { (target.toFloat() / it).coerceIn(0f, 1f) }
+        seekHint = if (dur != null) "$label  →  ${formatTime(target)} / ${formatTime(dur)}" else label
         overlayStamp += 1
     }
 
@@ -827,26 +865,36 @@ fun PlayerScreen(
                                 overlay = Overlay.INFO
                                 handled = true
                             }
-                            Key.DirectionUp, Key.DirectionDown -> {
-                                overlayStamp += 1
-                                overlay = Overlay.INFO
-                                handled = true
-                            }
-                            Key.DirectionLeft -> {
-                                if (isLive && queue.size > 1) {
-                                    zap(-1)
-                                } else if (!isLive) {
+                            // En vivo: ▲ canal anterior de la lista (hacia los primeros),
+                            // ▼ canal siguiente (hacia los últimos). No abre los controles,
+                            // así se puede seguir apretando sin cerrar nada.
+                            Key.DirectionUp, Key.ChannelUp -> {
+                                if (isLive) {
+                                    if (queue.size > 1) zap(-1)
+                                } else {
+                                    overlayStamp += 1
                                     overlay = Overlay.INFO
-                                    startSeekHold(-1, ev.key)
                                 }
                                 handled = true
                             }
-                            Key.DirectionRight -> {
-                                if (isLive && queue.size > 1) {
-                                    zap(1)
-                                } else if (!isLive) {
+                            Key.DirectionDown, Key.ChannelDown -> {
+                                if (isLive) {
+                                    if (queue.size > 1) zap(1)
+                                } else {
+                                    overlayStamp += 1
                                     overlay = Overlay.INFO
-                                    startSeekHold(1, ev.key)
+                                }
+                                handled = true
+                            }
+                            // En vivo ◀ ▶ abren los controles. En películas/episodios avanzan o
+                            // retroceden sin abrir los controles (solo se ve el aviso de ±N s).
+                            Key.DirectionLeft, Key.DirectionRight -> {
+                                val dir = if (ev.key == Key.DirectionRight) 1 else -1
+                                if (isLive) {
+                                    overlayStamp += 1
+                                    overlay = Overlay.INFO
+                                } else {
+                                    startSeekHold(dir, ev.key)
                                 }
                                 handled = true
                             }
@@ -969,6 +1017,12 @@ fun PlayerScreen(
         if (resumeHint != null) {
             delay(2500)
             resumeHint = null
+        }
+    }
+    LaunchedEffect(zapStamp) {
+        if (zapBannerVisible) {
+            delay(2800)
+            zapBannerVisible = false
         }
     }
     LaunchedEffect(seekHint) {
@@ -1203,10 +1257,6 @@ fun PlayerScreen(
                             numHint = null
                             overlay = Overlay.CHANNELS
                         }
-                        val prevIdx = prevIndex
-                        if (prevIdx != null && prevIdx in queue.indices && queue[prevIdx].id != channel.id) {
-                            OverlayButton("Canal anterior", null) { goPrevious() }
-                        }
                     } else {
                         OverlayButton(
                             if (isPlaying) "Pausar" else "Reanudar",
@@ -1216,16 +1266,6 @@ fun PlayerScreen(
                             numBuffer = ""
                             numHint = null
                             togglePause()
-                        }
-                        OverlayButton("Retroceder 10 s", RewindIcon) {
-                            numBuffer = ""
-                            numHint = null
-                            seek(-10_000)
-                        }
-                        OverlayButton("Adelantar 10 s", ForwardIcon) {
-                            numBuffer = ""
-                            numHint = null
-                            seek(10_000)
                         }
                     }
                     OverlayButton(
@@ -1266,7 +1306,7 @@ fun PlayerScreen(
                     ) { repo.toggleFavorite(channel.id) }
                 }
                 Text(
-                    if (isLive) "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ cambia de canal, 0-9 canal directo, OK abre la lista"
+                    if (isLive) "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ▲ ▼ cambia de canal, 0-9 canal directo, OK abre la lista"
                     else "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ ±10 s (mantén para acelerar), ⏯ pausa",
                     style = MaterialTheme.typography.labelSmall,
                     color = Lumo.TextMuted,
@@ -1449,6 +1489,32 @@ fun PlayerScreen(
             }
         }
 
+        if (isLive && zapBannerVisible && overlay == Overlay.NONE && errorMessage == null &&
+            numBuffer.isEmpty() && numHint == null
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Lumo.Scrim)
+                    .padding(horizontal = 28.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    "${index + 1}  ·  ${channel.name}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Lumo.TextPrimary,
+                    maxLines = 1
+                )
+                nowNext?.current?.let { prog ->
+                    Text(prog.title, style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted, maxLines = 1)
+                }
+                Text("▲ ▼ cambiar canal  ·  OK lista  ·  ◀ ▶ controles", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent)
+            }
+        }
+
         val transientHint = seekHint ?: resumeHint
         if (!isLive && transientHint != null) {
             Column(
@@ -1461,6 +1527,24 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(transientHint, style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
+                val frac = seekFrac
+                if (seekHint != null && frac != null) {
+                    Box(
+                        Modifier
+                            .padding(top = 10.dp)
+                            .width(360.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Lumo.TextMuted.copy(alpha = 0.3f))
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(frac)
+                                .background(Lumo.Accent)
+                        )
+                    }
+                }
             }
         }
 

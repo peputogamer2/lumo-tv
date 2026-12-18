@@ -32,6 +32,13 @@ enum class BackgroundStyle(val id: String, val label: String, val hint: String) 
     AURORA("aurora", "Aurora", "Resplandores suaves de dos colores"),
     TEXTURA("textura", "Textura", "Geometría mapuche sutil"),
     ONDAS("ondas", "Ondas", "Bandas curvas en degradado"),
+    CORDILLERA("cordillera", "Cordillera", "Siluetas de montañas al atardecer"),
+    ESTRELLAS("estrellas", "Estrellas", "Cielo nocturno estrellado"),
+    TELAR("telar", "Telar", "Franjas tejidas estilo makuñ"),
+    PRISMA("prisma", "Prisma", "Haces de luz en diagonal"),
+    NEBULOSA("nebulosa", "Nebulosa", "Nubes de color difusas"),
+    PUNTOS("puntos", "Puntos", "Trama de puntos que se desvanece"),
+    LLUVIA("lluvia", "Lluvia del sur", "Gotas finas en diagonal"),
     IMAGEN("imagen", "Mi imagen", "Tu propia foto de fondo")
 }
 
@@ -94,7 +101,15 @@ object Lumo {
         LumoPalette("rosa", "Rosa", Color(0xFFFF6FAE), Color(0xFFD94386), Color(0xFF2B0A1A), Color(0xFFA78BFA)),
         LumoPalette("rojo", "Rojo", Color(0xFFFF5C6C), Color(0xFFC93145), Color(0xFF2A060C), Color(0xFFFF9F43)),
         LumoPalette("verde", "Verde", Color(0xFF5BE37D), Color(0xFF2EA454), Color(0xFF07230F), Color(0xFF26E6C3)),
-        LumoPalette("dorado", "Dorado", Color(0xFFFFD166), Color(0xFFC99A2E), Color(0xFF2A1F00), Color(0xFFFF7A59))
+        LumoPalette("dorado", "Dorado", Color(0xFFFFD166), Color(0xFFC99A2E), Color(0xFF2A1F00), Color(0xFFFF7A59)),
+        LumoPalette("celeste", "Celeste", Color(0xFF7FD3FF), Color(0xFF3A9BD9), Color(0xFF04202E), Color(0xFFFFFFFF)),
+        LumoPalette("turquesa", "Turquesa", Color(0xFF2DD4BF), Color(0xFF0F8F80), Color(0xFF03211D), Color(0xFFFFD166)),
+        LumoPalette("lima", "Lima", Color(0xFFC6F05A), Color(0xFF86B21E), Color(0xFF1A2400), Color(0xFF2DD4BF)),
+        LumoPalette("coral", "Coral", Color(0xFFFF8A73), Color(0xFFE0573F), Color(0xFF2B0D06), Color(0xFFFFD166)),
+        LumoPalette("magenta", "Magenta", Color(0xFFE879F9), Color(0xFFB043C9), Color(0xFF26082E), Color(0xFF4DA3FF)),
+        LumoPalette("plata", "Plata", Color(0xFFD6DCE6), Color(0xFF8E99AB), Color(0xFF12161D), Color(0xFF7FD3FF)),
+        LumoPalette("vino", "Vino", Color(0xFFE05A7A), Color(0xFF9E2240), Color(0xFF26050D), Color(0xFFFFB86B)),
+        LumoPalette("ambar", "Ámbar", Color(0xFFFFB547), Color(0xFFCC7A00), Color(0xFF2A1700), Color(0xFFFF6F61))
     )
 
     private var currentPalette by mutableStateOf(palettes.first())
