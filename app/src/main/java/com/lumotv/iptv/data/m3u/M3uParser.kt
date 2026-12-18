@@ -13,15 +13,19 @@ import java.util.Locale
  */
 object M3uParser {
 
-    private val ATTR = Regex("([\\w-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s,]+))")
     private val MOVIE_RE = Regex("\\b(pelicula|peliculas|película|películas|estrenos?|movies?|vod)\\b", RegexOption.IGNORE_CASE)
     private val SERIES_RE = Regex("\\b(series?|novelas?|temporadas?)\\b", RegexOption.IGNORE_CASE)
+
+    // MessageDigest no es thread-safe: uno por hilo evita getInstance("SHA-1") por cada canal.
+    private val sha1 = object : ThreadLocal<MessageDigest>() {
+        override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-1")
+    }
 
     fun parse(text: String, sourceId: String): List<Channel> = parse(text.reader(), sourceId)
 
     fun parse(reader: Reader, sourceId: String): List<Channel> {
         val out = ArrayList<Channel>(1024)
-        val usedIds = HashMap<String, Int>()
+        val usedIds = HashMap<String, Int>(4096)
         var name: String? = null
         var logo = ""
         var group = ""
@@ -29,6 +33,7 @@ object M3uParser {
         var kindHint = ""
         val headers = LinkedHashMap<String, String>()
         val br = if (reader is BufferedReader) reader else BufferedReader(reader, 1 shl 16)
+        val emptyHeaders: Map<String, String> = emptyMap()
 
         while (true) {
             val raw = br.readLine() ?: break
@@ -40,9 +45,7 @@ object M3uParser {
                     val comma = firstCommaOutsideQuotes(line)
                     val header = if (comma >= 0) line.substring(0, comma) else line
                     name = if (comma >= 0) line.substring(comma + 1).trim().ifBlank { null } else null
-                    for (m in ATTR.findAll(header)) {
-                        val key = m.groupValues[1].lowercase(Locale.ROOT)
-                        val value = m.groupValues[2].ifEmpty { m.groupValues[3].ifEmpty { m.groupValues[4] } }.trim()
+                    forEachAttribute(header) { key, value ->
                         when (key) {
                             "tvg-logo", "logo" -> logo = value
                             "group-title", "group" -> group = value
@@ -86,9 +89,15 @@ object M3uParser {
                     val split = splitUrlOptions(line)
                     val url = split.first
                     if (url.isNotBlank()) {
-                        val merged = LinkedHashMap<String, String>()
-                        merged.putAll(headers)
-                        merged.putAll(split.second)
+                        val extra = split.second
+                        val merged: Map<String, String> = when {
+                            headers.isEmpty() -> if (extra.isEmpty()) emptyHeaders else extra
+                            extra.isEmpty() -> LinkedHashMap(headers)
+                            else -> LinkedHashMap<String, String>(headers.size + extra.size).apply {
+                                putAll(headers)
+                                putAll(extra)
+                            }
+                        }
                         val displayName = (pendingName
                             ?: url.substringAfterLast('/').substringBefore('?').ifBlank { "Canal" }).trim()
                         val g = group.trim()
@@ -116,19 +125,93 @@ object M3uParser {
         return out
     }
 
+    /**
+     * Recorre los atributos `clave=valor` de la cabecera #EXTINF con la misma semántica que
+     * la expresión regular `([\\w-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s,]+))`, pero sin
+     * asignar MatchResult/groupValues por atributo (importante en listas de 128k canales).
+     */
+    private inline fun forEachAttribute(header: String, onAttr: (key: String, value: String) -> Unit) {
+        val n = header.length
+        var i = 0
+        while (i < n) {
+            if (!isKeyChar(header[i])) {
+                i++
+                continue
+            }
+            val keyStart = i
+            i++
+            while (i < n && isKeyChar(header[i])) i++
+            val keyEnd = i
+            var j = i
+            while (j < n && isRegexSpace(header[j])) j++
+            if (j >= n || header[j] != '=') continue
+            j++
+            while (j < n && isRegexSpace(header[j])) j++
+            if (j >= n) {
+                i = j
+                continue
+            }
+            val quote = header[j]
+            val value: String
+            val next: Int
+            if (quote == '"' || quote == '\'') {
+                var close = j + 1
+                while (close < n && header[close] != quote) close++
+                if (close < n) {
+                    value = header.substring(j + 1, close)
+                    next = close + 1
+                } else {
+                    // Sin comilla de cierre: el regex cae a la alternativa sin comillas.
+                    var end = j
+                    while (end < n && !isRegexSpace(header[end]) && header[end] != ',') end++
+                    value = header.substring(j, end)
+                    next = end
+                }
+            } else if (quote == ',') {
+                // La alternativa sin comillas exige al menos un carácter.
+                i = j
+                continue
+            } else {
+                var end = j
+                while (end < n && !isRegexSpace(header[end]) && header[end] != ',') end++
+                value = header.substring(j, end)
+                next = end
+            }
+            val key = header.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+            onAttr(key, value.trim())
+            i = next
+        }
+    }
+
+    private fun isKeyChar(c: Char): Boolean =
+        c == '-' || c == '_' || (c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9')
+
+    private fun isRegexSpace(c: Char): Boolean =
+        c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\u000C' || c == '\r'
+
     fun detectKind(url: String, group: String, hint: String = ""): MediaKind {
-        val u = url.lowercase(Locale.ROOT)
-        if (u.contains("/series/")) return MediaKind.SERIES
-        if (u.contains("/movie/") || u.contains("/movies/")) return MediaKind.MOVIE
-        if (u.contains("/live/")) return MediaKind.LIVE
-        when (hint.lowercase(Locale.ROOT)) {
-            "movie", "movies", "vod" -> return MediaKind.MOVIE
-            "series" -> return MediaKind.SERIES
-            "live" -> return MediaKind.LIVE
+        if (containsIgnoreCase(url, "/series/")) return MediaKind.SERIES
+        if (containsIgnoreCase(url, "/movie/") || containsIgnoreCase(url, "/movies/")) return MediaKind.MOVIE
+        if (containsIgnoreCase(url, "/live/")) return MediaKind.LIVE
+        if (hint.isNotEmpty()) {
+            when {
+                hint.equals("movie", true) || hint.equals("movies", true) || hint.equals("vod", true) -> return MediaKind.MOVIE
+                hint.equals("series", true) -> return MediaKind.SERIES
+                hint.equals("live", true) -> return MediaKind.LIVE
+            }
         }
         if (SERIES_RE.containsMatchIn(group)) return MediaKind.SERIES
         if (MOVIE_RE.containsMatchIn(group)) return MediaKind.MOVIE
         return MediaKind.LIVE
+    }
+
+    private fun containsIgnoreCase(text: String, needle: String): Boolean {
+        val max = text.length - needle.length
+        if (max < 0) return false
+        for (i in 0..max) {
+            if (text.regionMatches(i, needle, 0, needle.length, ignoreCase = true)) return true
+        }
+        return false
     }
 
     private fun splitUrlOptions(line: String): Pair<String, Map<String, String>> {
@@ -136,9 +219,15 @@ object M3uParser {
         if (pipe < 0) return line to emptyMap()
         val url = line.substring(0, pipe).trim()
         val opts = LinkedHashMap<String, String>()
-        line.substring(pipe + 1).split('&').forEach { pair ->
-            val k = pair.substringBefore('=', "").trim()
-            val v = pair.substringAfter('=', "").trim()
+        val n = line.length
+        var start = pipe + 1
+        while (start < n) {
+            var end = start
+            while (end < n && line[end] != '&') end++
+            var eq = start
+            while (eq < end && line[eq] != '=') eq++
+            val k = line.substring(start, eq).trim()
+            val v = if (eq < end) line.substring(eq + 1, end).trim() else ""
             if (k.isNotEmpty() && v.isNotEmpty()) {
                 val canonical = when (k.lowercase(Locale.ROOT)) {
                     "user-agent", "user_agent" -> "User-Agent"
@@ -148,6 +237,7 @@ object M3uParser {
                 }
                 opts[canonical] = java.net.URLDecoder.decode(v, "UTF-8")
             }
+            start = end + 1
         }
         return url to opts
     }
@@ -168,8 +258,25 @@ object M3uParser {
     }
 
     private fun stableId(sourceId: String, url: String, name: String): String {
-        val digest = MessageDigest.getInstance("SHA-1").digest("$sourceId|$url|$name".toByteArray())
-        val hex = digest.joinToString("") { "%02x".format(it) }.substring(0, 20)
-        return "$sourceId:m:$hex"
+        val md = sha1.get() ?: MessageDigest.getInstance("SHA-1").also { sha1.set(it) }
+        md.reset()
+        val digest = md.digest("$sourceId|$url|$name".toByteArray())
+        return "$sourceId:m:${hex20(digest)}"
+    }
+
+    private const val HEX = "0123456789abcdef"
+    private val hexChars = object : ThreadLocal<CharArray>() {
+        override fun initialValue(): CharArray = CharArray(20)
+    }
+
+    /** Primeros 20 caracteres hex (en minúsculas) del digest SHA-1, sin String.format por byte. */
+    private fun hex20(digest: ByteArray): String {
+        val chars = hexChars.get() ?: CharArray(20).also { hexChars.set(it) }
+        for (i in 0 until 10) {
+            val b = digest[i].toInt() and 0xFF
+            chars[i * 2] = HEX[b ushr 4]
+            chars[i * 2 + 1] = HEX[b and 0x0F]
+        }
+        return String(chars)
     }
 }

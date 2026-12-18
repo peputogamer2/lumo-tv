@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LumoTV"
+rootProject.name = "ChantaIPTV"
 include(":app")

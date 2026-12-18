@@ -83,16 +83,7 @@ object LiveSections {
     )
 
     /** Minúsculas (Locale.ROOT) y sin acentos/marcas diacríticas. */
-    fun normalize(text: String): String {
-        if (text.isEmpty()) return ""
-        val lower = text.lowercase(Locale.ROOT)
-        val nfd = Normalizer.normalize(lower, Normalizer.Form.NFD)
-        val out = StringBuilder(nfd.length)
-        for (c in nfd) {
-            if (!isMark(c)) out.append(c)
-        }
-        return out.toString()
-    }
+    fun normalize(text: String): String = com.lumotv.iptv.data.model.FolderRules.normalize(text)
 
     fun matches(section: LiveSection, group: String): Boolean {
         val norm = normalize(group)

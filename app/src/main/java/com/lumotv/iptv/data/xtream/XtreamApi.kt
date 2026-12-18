@@ -20,9 +20,13 @@ object XtreamApi {
         var s = raw.trim()
         if (s.isEmpty()) return s
         if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) s = "http://$s"
-        while (s.endsWith("/")) s = s.dropLast(1)
-        return s
+        var end = s.length
+        while (end > 0 && s[end - 1] == '/') end--
+        return if (end == s.length) s else s.substring(0, end)
     }
+
+    private fun streamBase(server: String, user: String, pass: String, path: String): String =
+        "${normalizeServer(server)}/$path/${enc(user)}/${enc(pass)}/"
 
     private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
 
@@ -79,14 +83,20 @@ object XtreamApi {
         ext: String = "m3u8"
     ): List<Channel> {
         val out = ArrayList<Channel>(4096)
+        // Base de URL y credenciales codificadas una sola vez por listado (no por cada canal).
+        val base = streamBase(source.url, source.username, source.password, "live")
+        val safeExt = ext.ifBlank { "m3u8" }
+        val idPrefix = "${source.id}:live:"
+        val seenIds = HashSet<String>()
         StreamingJson.forEachObject(InputStreamReader(input, Charsets.UTF_8)) { o ->
             val streamId = StreamingJson.asString(o["stream_id"]) ?: return@forEachObject
+            if (!seenIds.add(streamId)) return@forEachObject
             out.add(
                 Channel(
-                    id = "${source.id}:live:$streamId",
+                    id = "$idPrefix$streamId",
                     sourceId = source.id,
                     name = StreamingJson.asText(o["name"]).ifBlank { "Canal $streamId" },
-                    url = liveUrl(source.url, source.username, source.password, streamId, ext),
+                    url = "$base$streamId.$safeExt",
                     logo = StreamingJson.asText(o["stream_icon"]),
                     group = categories[StreamingJson.asText(o["category_id"])] ?: "Sin categoría",
                     tvgId = StreamingJson.asText(o["epg_channel_id"]),
@@ -109,15 +119,19 @@ object XtreamApi {
         categories: Map<String, String>
     ): List<Channel> {
         val out = ArrayList<Channel>(4096)
+        val base = streamBase(source.url, source.username, source.password, "movie")
+        val idPrefix = "${source.id}:movie:"
+        val seenIds = HashSet<String>()
         StreamingJson.forEachObject(InputStreamReader(input, Charsets.UTF_8)) { o ->
             val streamId = StreamingJson.asString(o["stream_id"]) ?: return@forEachObject
+            if (!seenIds.add(streamId)) return@forEachObject
             val ext = StreamingJson.asText(o["container_extension"]).ifBlank { "mp4" }
             out.add(
                 Channel(
-                    id = "${source.id}:movie:$streamId",
+                    id = "$idPrefix$streamId",
                     sourceId = source.id,
                     name = StreamingJson.asText(o["name"]).ifBlank { "Película $streamId" },
-                    url = movieUrl(source.url, source.username, source.password, streamId, ext),
+                    url = "$base$streamId.$ext",
                     logo = StreamingJson.asText(o["stream_icon"]),
                     group = categories[StreamingJson.asText(o["category_id"])] ?: "Sin categoría",
                     kind = MediaKind.MOVIE,
@@ -144,14 +158,17 @@ object XtreamApi {
         categories: Map<String, String>
     ): List<Channel> {
         val out = ArrayList<Channel>(4096)
+        val idPrefix = "${source.id}:series:"
+        val seenIds = HashSet<String>()
         StreamingJson.forEachObject(InputStreamReader(input, Charsets.UTF_8)) { o ->
             val seriesId = StreamingJson.asString(o["series_id"]) ?: return@forEachObject
+            if (!seenIds.add(seriesId)) return@forEachObject
             val rating = StreamingJson.asString(o["rating"])?.takeIf { it != "null" && it.isNotBlank() }
                 ?: StreamingJson.asString(o["rating_5based"])?.takeIf { it != "null" && it.isNotBlank() }
                     .orEmpty()
             out.add(
                 Channel(
-                    id = "${source.id}:series:$seriesId",
+                    id = "$idPrefix$seriesId",
                     sourceId = source.id,
                     name = StreamingJson.asText(o["name"]).ifBlank { "Serie $seriesId" },
                     url = "",
@@ -172,23 +189,27 @@ object XtreamApi {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return emptyList()
         val episodesObj = root.optJSONObject("episodes") ?: return emptyList()
         val out = ArrayList<Channel>()
-        val keys = episodesObj.keys().asSequence().toList().sortedBy { it.toIntOrNull() ?: 0 }
+        val keys = episodesObj.keys().asSequence().map { it to (it.toIntOrNull() ?: 0) }
+            .sortedBy { it.second }.map { it.first }.toList()
+        val base = streamBase(source.url, source.username, source.password, "series")
+        val idPrefix = "${source.id}:episode:"
         for (k in keys) {
             val arr = episodesObj.optJSONArray(k) ?: continue
+            val keySeason = k.toIntOrNull() ?: 0
             for (i in 0 until arr.length()) {
                 val e = arr.optJSONObject(i) ?: continue
                 val epId = e.opt("id")?.toString() ?: continue
                 val ext = e.optString("container_extension").ifBlank { "mp4" }
                 val info = e.optJSONObject("info")
-                val season = e.optInt("season", k.toIntOrNull() ?: 0)
+                val season = e.optInt("season", keySeason)
                 val epNum = e.optInt("episode_num", 0)
                 val title = e.optString("title").ifBlank { "Episodio $epNum" }
                 out.add(
                     Channel(
-                        id = "${source.id}:episode:$epId",
+                        id = "$idPrefix$epId",
                         sourceId = source.id,
                         name = "T$season E$epNum · $title",
-                        url = episodeUrl(source.url, source.username, source.password, epId, ext),
+                        url = "$base$epId.$ext",
                         logo = series.logo,
                         group = series.group,
                         kind = MediaKind.EPISODE,

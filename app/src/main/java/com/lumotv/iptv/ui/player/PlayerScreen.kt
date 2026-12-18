@@ -7,12 +7,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,17 +24,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
@@ -49,10 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,16 +75,22 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -88,13 +108,14 @@ import com.lumotv.iptv.ui.components.RemoteImage
 import com.lumotv.iptv.ui.components.Spinner
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class Overlay { NONE, INFO, CHANNELS }
+private enum class Overlay { NONE, INFO, CHANNELS, TRACKS, SYNOPSIS }
 
 private fun alternateLiveUrl(url: String): String? {
     val q = url.indexOf('?')
@@ -118,19 +139,173 @@ private fun formatTime(ms: Long): String {
 
 private fun clockText(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
+/**
+ * Proporciones ofrecidas en el panel de opciones. Las tres primeras delegan en el
+ * resizeMode de PlayerView; 16:9 y 4:3 fijan un marco de esa proporción (centrado y con
+ * bandas negras si la pantalla no coincide) y estiran el video dentro de él.
+ */
 @OptIn(UnstableApi::class)
-private fun nextResize(mode: Int): Int = when (mode) {
-    AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-    AspectRatioFrameLayout.RESIZE_MODE_FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-    else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+private enum class AspectPreset(val label: String, val resizeMode: Int, val forcedRatio: Float?) {
+    FIT("Ajustar", AspectRatioFrameLayout.RESIZE_MODE_FIT, null),
+    FILL("Rellenar", AspectRatioFrameLayout.RESIZE_MODE_FILL, null),
+    ZOOM("Zoom", AspectRatioFrameLayout.RESIZE_MODE_ZOOM, null),
+    RATIO_16_9("16:9", AspectRatioFrameLayout.RESIZE_MODE_FILL, 16f / 9f),
+    RATIO_4_3("4:3", AspectRatioFrameLayout.RESIZE_MODE_FILL, 4f / 3f)
 }
 
-@OptIn(UnstableApi::class)
-private fun resizeLabel(mode: Int): String = when (mode) {
-    AspectRatioFrameLayout.RESIZE_MODE_FIT -> "Ajustar"
-    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Rellenar"
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
-    else -> "Ajustar"
+/** Una pista seleccionable (audio o subtítulos) tomada de Tracks del reproductor. */
+private data class TrackChoice(
+    val group: TrackGroup,
+    val trackIndex: Int,
+    val label: String,
+    val selected: Boolean
+)
+
+/** Icono de carpeta local (material-icons-core no incluye Folder en este proyecto). */
+private val FolderIcon: ImageVector
+    get() = com.lumotv.iptv.ui.components.FolderGlyph
+
+/** Icono local de sliders/opciones (evita repetir el engranaje de Ajustes en el Sidebar). */
+private val SlidersIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Tune",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(3f, 17f); verticalLineToRelative(2f); horizontalLineToRelative(6f); verticalLineToRelative(-2f); horizontalLineTo(3f); close()
+            moveTo(3f, 5f); verticalLineToRelative(2f); horizontalLineToRelative(10f); verticalLineTo(5f); horizontalLineTo(3f); close()
+            moveTo(13f, 21f); verticalLineToRelative(-2f); horizontalLineToRelative(8f); verticalLineToRelative(-2f); horizontalLineToRelative(-8f)
+            verticalLineToRelative(-2f); horizontalLineToRelative(-2f); verticalLineToRelative(6f); horizontalLineToRelative(2f); close()
+            moveTo(7f, 9f); verticalLineToRelative(2f); horizontalLineTo(3f); verticalLineToRelative(2f); horizontalLineToRelative(4f); verticalLineToRelative(2f)
+            horizontalLineToRelative(2f); verticalLineTo(9f); horizontalLineTo(7f); close()
+            moveTo(21f, 13f); verticalLineToRelative(-2f); horizontalLineTo(11f); verticalLineToRelative(2f); horizontalLineToRelative(10f); close()
+            moveTo(14f, 9f); horizontalLineToRelative(2f); verticalLineTo(7f); horizontalLineToRelative(4f); verticalLineTo(5f); horizontalLineToRelative(-4f)
+            verticalLineTo(3f); horizontalLineToRelative(-2f); verticalLineToRelative(6f); close()
+        }
+    }.build()
+}
+
+/** Crea un icono vectorial 24×24 a partir de un path SVG (material-icons-core no trae Pause/seek). */
+private fun mediaGlyph(name: String, pathData: String): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes(pathData),
+        fill = SolidColor(Color.White)
+    ).build()
+
+private val PauseIcon: ImageVector by lazy { mediaGlyph("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z") }
+private val RewindIcon: ImageVector by lazy { mediaGlyph("FastRewind", "M11,18V6l-8.5,6 8.5,6zM11.5,12l8.5,6V6l-8.5,6z") }
+private val ForwardIcon: ImageVector by lazy { mediaGlyph("FastForward", "M4,18l8.5,-6L4,6v12zM13,6v12l8.5,-6L13,6z") }
+
+private val TrackLanguageNames = mapOf(
+    "es" to "Español", "spa" to "Español",
+    "en" to "Inglés", "eng" to "Inglés",
+    "pt" to "Portugués", "por" to "Portugués",
+    "fr" to "Francés", "fra" to "Francés", "fre" to "Francés",
+    "de" to "Alemán", "deu" to "Alemán", "ger" to "Alemán",
+    "it" to "Italiano", "ita" to "Italiano",
+    "ja" to "Japonés", "jpn" to "Japonés",
+    "zh" to "Chino", "zho" to "Chino", "chi" to "Chino",
+    "ko" to "Coreano", "kor" to "Coreano",
+    "ru" to "Ruso", "rus" to "Ruso",
+    "ar" to "Árabe", "ara" to "Árabe",
+    "hi" to "Hindi", "hin" to "Hindi",
+    "tr" to "Turco", "tur" to "Turco",
+    "nl" to "Neerlandés", "nld" to "Neerlandés", "dut" to "Neerlandés",
+    "pl" to "Polaco", "pol" to "Polaco",
+    "sv" to "Sueco", "swe" to "Sueco",
+    "no" to "Noruego", "nor" to "Noruego", "nb" to "Noruego", "nob" to "Noruego", "nn" to "Noruego", "nno" to "Noruego",
+    "da" to "Danés", "dan" to "Danés",
+    "fi" to "Finés", "fin" to "Finés",
+    "cs" to "Checo", "ces" to "Checo", "cze" to "Checo",
+    "sk" to "Eslovaco", "slk" to "Eslovaco", "slo" to "Eslovaco",
+    "el" to "Griego", "ell" to "Griego", "gre" to "Griego",
+    "he" to "Hebreo", "heb" to "Hebreo", "iw" to "Hebreo",
+    "th" to "Tailandés", "tha" to "Tailandés",
+    "vi" to "Vietnamita", "vie" to "Vietnamita",
+    "id" to "Indonesio", "ind" to "Indonesio",
+    "ms" to "Malayo", "msa" to "Malayo", "may" to "Malayo",
+    "uk" to "Ucraniano", "ukr" to "Ucraniano",
+    "ro" to "Rumano", "ron" to "Rumano", "rum" to "Rumano",
+    "hu" to "Húngaro", "hun" to "Húngaro",
+    "bg" to "Búlgaro", "bul" to "Búlgaro",
+    "hr" to "Croata", "hrv" to "Croata",
+    "sr" to "Serbio", "srp" to "Serbio",
+    "sl" to "Esloveno", "slv" to "Esloveno",
+    "ca" to "Catalán", "cat" to "Catalán",
+    "eu" to "Euskera", "eus" to "Euskera", "baq" to "Euskera",
+    "gl" to "Gallego", "glg" to "Gallego",
+    "qu" to "Quechua", "que" to "Quechua",
+    "fa" to "Persa", "fas" to "Persa", "per" to "Persa",
+    "bn" to "Bengalí", "ben" to "Bengalí",
+    "ta" to "Tamil", "tam" to "Tamil",
+    "te" to "Telugu", "tel" to "Telugu",
+    "ur" to "Urdu", "urd" to "Urdu",
+    "fil" to "Filipino", "tl" to "Filipino",
+    "la" to "Latín", "lat" to "Latín"
+)
+
+/** Traduce el código de idioma ISO-639 (1, 2 o 3 letras) a un nombre legible en español. */
+private fun trackLanguageName(code: String?): String? {
+    val raw = code?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (raw.isEmpty()) return null
+    val base = raw.substringBefore('-').substringBefore('_')
+    if (base == "und" || base == "unknown" || base == "zxx" || base == "mul") return null
+    return TrackLanguageNames[base] ?: raw.replaceFirstChar { ch ->
+        if (ch.isLowerCase()) ch.titlecase(Locale.ROOT) else ch.toString()
+    }
+}
+
+/** Etiqueta legible para una pista: label del contenedor, si no idioma y, si no, "Pista N". */
+private fun trackDisplayLabel(format: Format, fallback: String): String {
+    val raw = format.label?.trim().orEmpty()
+    val forcedByFlag = (format.selectionFlags and C.SELECTION_FLAG_FORCED) != 0
+    val forcedByText = raw.contains("forced", ignoreCase = true) || raw.contains("forzad", ignoreCase = true)
+    val lang = trackLanguageName(format.language)
+    val base = when {
+        raw.isNotBlank() -> raw
+        lang != null -> lang
+        else -> fallback
+    }
+    return if ((forcedByFlag || forcedByText) && !forcedByText) "$base (Forzados)" else base
+}
+
+/**
+ * Arma la lista de pistas de un tipo (C.TRACK_TYPE_AUDIO o C.TRACK_TYPE_TEXT) a partir de
+ * Tracks del reproductor. Omite pistas no soportadas (si todas lo fueran, las muestra igual)
+ * y desambigua etiquetas repetidas con un sufijo numérico.
+ */
+private fun buildTrackChoices(tracks: Tracks, type: Int): List<TrackChoice> {
+    val raw = ArrayList<TrackChoice>()
+    for (group in tracks.groups) {
+        if (group.type != type) continue
+        val supported = (0 until group.length).filter { group.isTrackSupported(it) }
+        val indices = supported.ifEmpty { (0 until group.length).toList() }
+        for (i in indices) {
+            val format = group.getTrackFormat(i)
+            val fallback = "Pista ${raw.size + 1}"
+            raw += TrackChoice(
+                group = group.mediaTrackGroup,
+                trackIndex = i,
+                label = trackDisplayLabel(format, fallback),
+                selected = group.isSelected && group.isTrackSelected(i)
+            )
+        }
+    }
+    val seen = HashMap<String, Int>()
+    return raw.map { choice ->
+        val count = (seen[choice.label] ?: 0) + 1
+        seen[choice.label] = count
+        if (count == 1) choice else choice.copy(label = "${choice.label} ($count)")
+    }
 }
 
 /** Mapea las teclas de dígitos (fila superior y teclado numérico) a su carácter '0'..'9'. */
@@ -155,13 +330,15 @@ private fun digitForKey(key: Key): Char? = when (key) {
  *  - VOD: ◀ ▶ retrocede/avanza 10 s, ▲▼/OK muestra controles.
  *  - Si falla el formato (p. ej. .m3u8) reintenta y prueba la variante (.ts) automáticamente.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(
     route: Route.Player,
     repo: CatalogRepository,
     epg: Map<String, EpgNowNext>,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    onAddToFolder: (Channel) -> Unit = {},
+    folderPickerOpen: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -180,6 +357,7 @@ fun PlayerScreen(
     var autoRetries by remember(route) { mutableStateOf(0) }
     var prepareKey by remember(route) { mutableStateOf(0) }
     var playbackState by remember(route) { mutableStateOf(Player.STATE_BUFFERING) }
+    var isPlaying by remember(route) { mutableStateOf(true) }
     var errorMessage by remember(route) { mutableStateOf<String?>(null) }
     var overlay by remember(route) { mutableStateOf(if (initialChannel.kind == MediaKind.LIVE) Overlay.INFO else Overlay.NONE) }
     var overlayStamp by remember(route) { mutableStateOf(0) }
@@ -190,26 +368,107 @@ fun PlayerScreen(
     var pendingResume by remember(route) { mutableStateOf(0L) }
     var resumedChannelId by remember(route) { mutableStateOf<String?>(null) }
     var resumeHint by remember(route) { mutableStateOf<String?>(null) }
-    var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    // Avance/retroceso acumulativo al mantener apretado ◀ ▶ / ⏪ ⏩ en películas y episodios.
+    var seekHeldKey by remember(route) { mutableStateOf<Key?>(null) }
+    var seekHoldDir by remember(route) { mutableStateOf(0) }
+    var seekHoldJob by remember(route) { mutableStateOf<Job?>(null) }
+    var seekHint by remember(route) { mutableStateOf<String?>(null) }
+    // La proporción elegida se conserva al cambiar de canal dentro del reproductor
+    // (remember sin key) y vuelve a Ajustar al salir y entrar de nuevo.
+    var aspectPreset by remember { mutableStateOf(AspectPreset.FIT) }
+    // Pistas realmente presentes en el contenido actual (se actualizan en onTracksChanged).
+    var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
+    // Reintento automático tras un fallo: se cancela/valida ante zapping o reintento manual.
+    var retryJob by remember(route) { mutableStateOf<Job?>(null) }
+    // Última posición/duración conocida por canal: permite guardar el avance al cambiar de
+    // canal sin leer el ExoPlayer cuando ya apunta a la fuente nueva.
+    val vodSnapshots = remember(route) { HashMap<String, Pair<Long, Long>>() }
+    val optionsListState = rememberLazyListState()
+
+    val synopsisScroll = rememberScrollState()
+    val synopsisStepPx = with(LocalDensity.current) { 96.dp.toPx() }
 
     val rootFocus = remember { FocusRequester() }
     val infoFirstButton = remember { FocusRequester() }
     val channelListFocus = remember { FocusRequester() }
+    val optionsFocus = remember { FocusRequester() }
+    val optionsFallbackFocus = remember { FocusRequester() }
+    val synopsisFocus = remember { FocusRequester() }
     val errorFirstButton = remember { FocusRequester() }
 
     val isLive = channel.kind == MediaKind.LIVE
+    val audioChoices = remember(currentTracks) { buildTrackChoices(currentTracks, C.TRACK_TYPE_AUDIO) }
+    val textChoices = remember(currentTracks) { buildTrackChoices(currentTracks, C.TRACK_TYPE_TEXT) }
+    val hasSynopsis = (channel.kind == MediaKind.MOVIE || channel.kind == MediaKind.EPISODE) && channel.plot.isNotBlank()
 
-    fun saveVodProgress() {
+    /** Toma una foto de posición/duración actuales del VOD y la asocia a channel.id. */
+    fun snapshotVodProgress() {
         if (channel.kind == MediaKind.LIVE) return
         val dur = exo.duration
         if (dur > 0 && dur != C.TIME_UNSET) {
-            repo.saveProgress(channel, exo.currentPosition.coerceAtLeast(0L), dur)
+            vodSnapshots[channel.id] = exo.currentPosition.coerceAtLeast(0L).coerceAtMost(dur) to dur
         }
     }
 
+    fun saveVodProgress() {
+        snapshotVodProgress()
+        if (channel.kind == MediaKind.LIVE) return
+        val snap = vodSnapshots[channel.id] ?: return
+        repo.saveProgress(channel, snap.first, snap.second)
+    }
+
+    fun cancelRetry() {
+        retryJob?.cancel()
+        retryJob = null
+    }
+
+    fun stopSeekHold() {
+        seekHoldJob?.cancel()
+        seekHoldJob = null
+        seekHoldDir = 0
+        seekHeldKey = null
+    }
+
     fun leave() {
+        cancelRetry()
+        stopSeekHold()
         saveVodProgress()
         onExit()
+    }
+
+    fun selectAudioTrack(choice: TrackChoice) {
+        val params = exo.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .setOverrideForType(TrackSelectionOverride(choice.group, choice.trackIndex))
+            .build()
+        exo.trackSelectionParameters = params
+    }
+
+    fun selectTextTrack(choice: TrackChoice) {
+        val params = exo.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(TrackSelectionOverride(choice.group, choice.trackIndex))
+            .build()
+        exo.trackSelectionParameters = params
+    }
+
+    fun disableTextTracks() {
+        val params = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+        exo.trackSelectionParameters = params
+    }
+
+    /** Vuelve a las pistas predeterminadas del contenido (sin overrides de audio ni texto). */
+    fun resetTrackSelection() {
+        val params = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+        exo.trackSelectionParameters = params
     }
 
     LaunchedEffect(channel.id) {
@@ -234,11 +493,11 @@ fun PlayerScreen(
     DisposableEffect(channel.id) {
         val ch = channel
         onDispose {
+            // Usa la última foto conocida de ESTE canal: al cambiar de canal el ExoPlayer ya
+            // puede apuntar a la fuente nueva, así que no se lee su duración/posición aquí.
             if (ch.kind != MediaKind.LIVE) {
-                val dur = exo.duration
-                if (dur > 0 && dur != C.TIME_UNSET) {
-                    repo.saveProgress(ch, exo.currentPosition.coerceAtLeast(0L), dur)
-                }
+                val snap = vodSnapshots[ch.id] ?: return@onDispose
+                if (snap.second > 0) repo.saveProgress(ch, snap.first, snap.second)
             }
         }
     }
@@ -246,6 +505,9 @@ fun PlayerScreen(
     LaunchedEffect(channel.id, altFormat, prepareKey) {
         errorMessage = null
         playbackState = Player.STATE_BUFFERING
+        // Nuevo contenido, reintento o cambio de formato: no arrastrar pistas del contenido anterior.
+        currentTracks = Tracks.EMPTY
+        resetTrackSelection()
         val url = if (altFormat) alternateLiveUrl(channel.url) ?: channel.url else channel.url
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(channel.userAgent.ifBlank { DEFAULT_USER_AGENT })
@@ -259,6 +521,7 @@ fun PlayerScreen(
         exo.setMediaSource(source)
         exo.prepare()
         exo.playWhenReady = true
+        isPlaying = true
     }
 
     LaunchedEffect(channel.id) {
@@ -282,18 +545,39 @@ fun PlayerScreen(
                 }
             }
 
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                currentTracks = tracks
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 if (autoRetries < 1) {
                     autoRetries += 1
-                    scope.launch {
+                    // Valida que el reintento siga siendo para el mismo canal y prepare:
+                    // si el usuario zapeó o reintentó antes de 1,5 s, no recarga el canal nuevo.
+                    val retryChannelId = channel.id
+                    val retryPrepareKey = prepareKey
+                    cancelRetry()
+                    retryJob = scope.launch {
                         delay(1500)
-                        prepareKey += 1
+                        if (channel.id == retryChannelId && prepareKey == retryPrepareKey) {
+                            prepareKey += 1
+                        }
                     }
                 } else if (channel.kind == MediaKind.LIVE && !altFormat && alternateLiveUrl(channel.url) != null) {
                     autoRetries = 0
                     altFormat = true
                 } else {
-                    errorMessage = "No se pudo reproducir este contenido. El canal puede estar caído o sin señal."
+                    // El diálogo de error tapa todo: sin INFO debajo y con mensaje según el tipo.
+                    overlay = Overlay.NONE
+                    errorMessage = if (channel.kind == MediaKind.LIVE) {
+                        "No se pudo reproducir este contenido. El canal puede estar caído o sin señal."
+                    } else {
+                        "No se pudo reproducir este contenido. El archivo puede no estar disponible o tener un formato no compatible."
+                    }
                 }
             }
         }
@@ -301,14 +585,29 @@ fun PlayerScreen(
         onDispose { exo.removeListener(listener) }
     }
 
-    LaunchedEffect(overlay, overlayStamp, channel.id) {
-        if (overlay == Overlay.INFO) {
+    // Auto-ocultar INFO: solo corre con INFO visible, sin error ni selector de carpetas encima,
+    // y se reinicia con cada overlayStamp (teclas atendidas, zap, vuelta de TRACKS/SINOPSIS).
+    LaunchedEffect(overlay, overlayStamp, channel.id, folderPickerOpen, errorMessage) {
+        if (overlay == Overlay.INFO && !folderPickerOpen && errorMessage == null) {
             delay(7000)
-            if (overlay == Overlay.INFO) overlay = Overlay.NONE
+            if (overlay == Overlay.INFO && !folderPickerOpen && errorMessage == null) overlay = Overlay.NONE
         }
     }
-    LaunchedEffect(overlay, errorMessage) {
-        if (errorMessage != null) return@LaunchedEffect
+    LaunchedEffect(folderPickerOpen) {
+        if (folderPickerOpen) stopSeekHold()
+    }
+    // Foco del reproductor (overlay visible o diálogo de error). Mientras el selector de
+    // carpetas (App.kt) está abierto no se pide foco; al cerrarse se restaura según el estado.
+    LaunchedEffect(overlay, errorMessage, folderPickerOpen) {
+        if (folderPickerOpen) return@LaunchedEffect
+        if (errorMessage != null) {
+            // B-5: el foco va siempre a "Reintentar" (también si un reintento vuelve a fallar).
+            repeat(5) {
+                delay(100)
+                if (runCatching { errorFirstButton.requestFocus() }.isSuccess) return@LaunchedEffect
+            }
+            return@LaunchedEffect
+        }
         when (overlay) {
             Overlay.NONE -> {
                 delay(80)
@@ -324,16 +623,36 @@ fun PlayerScreen(
                     if (runCatching { channelListFocus.requestFocus() }.isSuccess) return@LaunchedEffect
                 }
             }
-        }
-    }
-    LaunchedEffect(errorMessage) {
-        if (errorMessage != null) {
-            delay(120)
-            runCatching { errorFirstButton.requestFocus() }
+            Overlay.TRACKS -> {
+                // Asegura que la fila del preset activo esté compuesta antes de pedirle foco
+                // (p. ej. 4:3, la última, puede quedar fuera de pantalla con fuente grande).
+                val targetIndex = 1 + AspectPreset.entries.indexOf(aspectPreset).coerceAtLeast(0)
+                delay(60)
+                runCatching { optionsListState.scrollToItem(targetIndex) }
+                repeat(6) {
+                    delay(110)
+                    if (runCatching { optionsFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                }
+                // Fallback: si la fila activa no se pudo enfocar, al menos la primera opción.
+                runCatching { optionsListState.scrollToItem(1) }
+                repeat(4) {
+                    delay(100)
+                    if (runCatching { optionsFallbackFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                }
+            }
+            Overlay.SYNOPSIS -> {
+                synopsisScroll.scrollTo(0)
+                repeat(6) {
+                    delay(110)
+                    if (runCatching { synopsisFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                }
+            }
         }
     }
 
     fun tune(newIndex: Int, newChannel: Channel) {
+        cancelRetry()
+        stopSeekHold()
         if (newChannel.id != channel.id) saveVodProgress()
         if (newChannel.id != channel.id && index in queue.indices) prevIndex = index
         index = newIndex
@@ -341,6 +660,7 @@ fun PlayerScreen(
         autoRetries = 0
         altFormat = false
         prepareKey += 1
+        errorMessage = null
         numBuffer = ""
         numHint = null
     }
@@ -384,10 +704,13 @@ fun PlayerScreen(
     }
 
     fun retry() {
+        cancelRetry()
+        stopSeekHold()
         autoRetries = 0
         altFormat = false
         prepareKey += 1
         errorMessage = null
+        overlay = Overlay.NONE
     }
 
     fun seek(deltaMs: Long) {
@@ -395,121 +718,237 @@ fun PlayerScreen(
         exo.seekTo((exo.currentPosition + deltaMs).coerceIn(0L, dur))
     }
 
+    fun togglePause() {
+        exo.playWhenReady = !exo.playWhenReady
+        isPlaying = exo.playWhenReady
+        saveVodProgress()
+    }
+
+    /** Aplica un salto de ±deltaMs y muestra cuánto se acumuló mientras se mantiene apretado. */
+    fun applySeek(dir: Int, deltaMs: Long, totalMs: Long) {
+        seek(dir * deltaMs)
+        val secs = (totalMs / 1000L).coerceAtLeast(1L)
+        seekHint = if (dir > 0) "Adelantando +$secs s" else "Retrocediendo −$secs s"
+        overlayStamp += 1
+    }
+
+    /**
+     * Mantener apretado ◀ ▶ (o ⏪ ⏩) en VOD: el primer salto es de 10 s y, si se sigue
+     * apretando, cada paso es más grande y más seguido (acumulativo hasta 120 s por paso).
+     * Al soltar la tecla (KeyUp) se detiene.
+     */
+    fun startSeekHold(dir: Int, key: Key) {
+        if (seekHoldJob?.isActive == true && seekHoldDir == dir && seekHeldKey == key) return
+        stopSeekHold()
+        seekHoldDir = dir
+        seekHeldKey = key
+        val firstStep = 10_000L
+        applySeek(dir, firstStep, firstStep)
+        seekHoldJob = scope.launch {
+            var tick = 0
+            var total = firstStep
+            while (true) {
+                val (pauseMs, stepSeconds) = when {
+                    tick < 2 -> 140L to 10
+                    tick < 5 -> 125L to 15
+                    tick < 9 -> 110L to 20
+                    tick < 14 -> 95L to 30
+                    tick < 20 -> 80L to 45
+                    tick < 27 -> 70L to 60
+                    tick < 36 -> 60L to 90
+                    else -> 50L to 120
+                }
+                delay(pauseMs)
+                if (channel.kind == MediaKind.LIVE || errorMessage != null) break
+                tick += 1
+                total += stepSeconds * 1000L
+                applySeek(dir, stepSeconds * 1000L, total)
+            }
+        }
+    }
+
     val onKey: (KeyEvent) -> Boolean = { ev ->
         var handled = false
-        if (ev.type == KeyEventType.KeyDown) {
+        // Al soltar ◀ ▶ / ⏪ ⏩ se detiene el salto acelerado.
+        if (!folderPickerOpen && ev.type == KeyEventType.KeyUp && seekHoldDir != 0) {
+            stopSeekHold()
+            handled = true
+        }
+        // Con el selector de carpetas abierto, el teclado lo atiende App.kt.
+        if (!folderPickerOpen && ev.type == KeyEventType.KeyDown) {
             val digit = if (isLive) digitForKey(ev.key) else null
-            when (overlay) {
-                Overlay.NONE -> {
-                    if (digit != null) {
-                        numBuffer = ChannelEntry.append(numBuffer, digit)
-                        numStamp += 1
-                        numHint = null
-                        handled = true
-                    } else when (ev.key) {
-                        Key.Back, Key.Escape -> {
+            val wasInfo = overlay == Overlay.INFO
+            if (errorMessage != null) {
+                // El diálogo de error tiene botones enfocables propios: no consumir OK ni
+                // direcciones aquí (onPreviewKeyEvent se adelantaría a los botones). Solo
+                // Atrás/Escape cierra el error y sale del reproductor.
+                if (ev.key == Key.Back || ev.key == Key.Escape) {
+                    errorMessage = null
+                    leave()
+                    handled = true
+                }
+            } else {
+                when (overlay) {
+                    Overlay.NONE -> {
+                        if (digit != null) {
+                            numBuffer = ChannelEntry.append(numBuffer, digit)
+                            numStamp += 1
+                            numHint = null
+                            handled = true
+                        } else when (ev.key) {
+                            Key.Back, Key.Escape -> {
+                                if (numBuffer.isNotEmpty() || numHint != null) {
+                                    numBuffer = ""
+                                    numHint = null
+                                } else {
+                                    leave()
+                                }
+                                handled = true
+                            }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                                if (isLive && numBuffer.isNotEmpty()) {
+                                    commitNumber()
+                                } else if (isLive) {
+                                    overlay = Overlay.CHANNELS
+                                } else {
+                                    overlayStamp += 1
+                                    overlay = Overlay.INFO
+                                }
+                                handled = true
+                            }
+                            Key.MediaPrevious -> {
+                                if (isLive) {
+                                    goPrevious()
+                                    handled = true
+                                }
+                            }
+                            Key.Menu -> {
+                                overlayStamp += 1
+                                overlay = Overlay.INFO
+                                handled = true
+                            }
+                            Key.DirectionUp, Key.DirectionDown -> {
+                                overlayStamp += 1
+                                overlay = Overlay.INFO
+                                handled = true
+                            }
+                            Key.DirectionLeft -> {
+                                if (isLive && queue.size > 1) {
+                                    zap(-1)
+                                } else if (!isLive) {
+                                    overlay = Overlay.INFO
+                                    startSeekHold(-1, ev.key)
+                                }
+                                handled = true
+                            }
+                            Key.DirectionRight -> {
+                                if (isLive && queue.size > 1) {
+                                    zap(1)
+                                } else if (!isLive) {
+                                    overlay = Overlay.INFO
+                                    startSeekHold(1, ev.key)
+                                }
+                                handled = true
+                            }
+                            Key.MediaPlayPause -> {
+                                togglePause()
+                                handled = true
+                            }
+                            Key.MediaFastForward -> {
+                                // En vivo no hay duración conocida: no hacer seek de 10 s.
+                                if (!isLive) {
+                                    startSeekHold(1, ev.key)
+                                    handled = true
+                                }
+                            }
+                            Key.MediaRewind -> {
+                                if (!isLive) {
+                                    startSeekHold(-1, ev.key)
+                                    handled = true
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                    Overlay.INFO -> {
+                        if (digit != null) {
+                            numBuffer = ChannelEntry.append(numBuffer, digit)
+                            numStamp += 1
+                            numHint = null
+                            handled = true
+                        } else if (isLive && numBuffer.isNotEmpty() &&
+                            (ev.key == Key.DirectionCenter || ev.key == Key.Enter ||
+                                ev.key == Key.NumPadEnter || ev.key == Key.Spacebar)
+                        ) {
+                            commitNumber()
+                            handled = true
+                        } else if (ev.key == Key.Back || ev.key == Key.Escape) {
                             if (numBuffer.isNotEmpty() || numHint != null) {
                                 numBuffer = ""
                                 numHint = null
                             } else {
-                                leave()
+                                overlay = Overlay.NONE
                             }
                             handled = true
-                        }
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
-                            if (isLive && numBuffer.isNotEmpty()) {
-                                commitNumber()
-                            } else if (isLive) {
-                                overlay = Overlay.CHANNELS
-                            } else {
-                                overlayStamp += 1
-                                overlay = Overlay.INFO
-                            }
+                        } else if (isLive && ev.key == Key.MediaPrevious) {
+                            goPrevious()
+                            handled = true
+                        } else if (!isLive && seekHoldDir != 0 &&
+                            (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight ||
+                                ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind)
+                        ) {
+                            // Repeticiones del mando mientras se mantiene apretado: el salto lo
+                            // hace la coroutine y ◀ ▶ no mueven el foco de los botones.
+                            handled = true
+                        } else if (!isLive && (ev.key == Key.MediaFastForward || ev.key == Key.MediaRewind)) {
+                            startSeekHold(if (ev.key == Key.MediaFastForward) 1 else -1, ev.key)
                             handled = true
                         }
-                        Key.MediaPrevious -> {
-                            if (isLive) {
-                                goPrevious()
-                                handled = true
-                            }
+                    }
+                    Overlay.CHANNELS -> {
+                        if (ev.key == Key.Back || ev.key == Key.Escape) {
+                            overlay = Overlay.NONE
+                            handled = true
                         }
-                        Key.Menu -> {
+                    }
+                    Overlay.TRACKS -> when (ev.key) {
+                        Key.Back, Key.Escape -> {
+                            // Vuelve a los controles sin salir del reproductor y reinicia su auto-ocultar.
                             overlayStamp += 1
                             overlay = Overlay.INFO
                             handled = true
                         }
-                        Key.DirectionUp, Key.DirectionDown -> {
+                        // La lista es de una sola columna: evita que ◀ ▶ saquen el foco del panel.
+                        Key.DirectionLeft, Key.DirectionRight -> handled = true
+                        else -> Unit
+                    }
+                    Overlay.SYNOPSIS -> when (ev.key) {
+                        Key.Back, Key.Escape -> {
+                            // Cierra la sinopsis y vuelve a los controles sin salir del reproductor.
                             overlayStamp += 1
                             overlay = Overlay.INFO
                             handled = true
                         }
-                        Key.DirectionLeft -> {
-                            if (isLive && queue.size > 1) {
-                                zap(-1)
-                            } else if (!isLive) {
-                                seek(-10_000)
-                                overlayStamp += 1
-                                overlay = Overlay.INFO
-                            }
+                        Key.DirectionUp -> {
+                            scope.launch { synopsisScroll.animateScrollBy(-synopsisStepPx) }
                             handled = true
                         }
-                        Key.DirectionRight -> {
-                            if (isLive && queue.size > 1) {
-                                zap(1)
-                            } else if (!isLive) {
-                                seek(10_000)
-                                overlayStamp += 1
-                                overlay = Overlay.INFO
-                            }
+                        Key.DirectionDown -> {
+                            scope.launch { synopsisScroll.animateScrollBy(synopsisStepPx) }
                             handled = true
                         }
+                        // El foco queda en el panel de sinopsis: ◀ ▶ no lo sacan de ahí.
+                        Key.DirectionLeft, Key.DirectionRight -> handled = true
                         Key.MediaPlayPause -> {
-                            exo.playWhenReady = !exo.playWhenReady
-                            saveVodProgress()
-                            handled = true
-                        }
-                        Key.MediaFastForward -> {
-                            seek(10_000)
-                            handled = true
-                        }
-                        Key.MediaRewind -> {
-                            seek(-10_000)
+                            togglePause()
                             handled = true
                         }
                         else -> Unit
                     }
                 }
-                Overlay.INFO -> {
-                    if (digit != null) {
-                        numBuffer = ChannelEntry.append(numBuffer, digit)
-                        numStamp += 1
-                        numHint = null
-                        handled = true
-                    } else if (isLive && numBuffer.isNotEmpty() &&
-                        (ev.key == Key.DirectionCenter || ev.key == Key.Enter ||
-                            ev.key == Key.NumPadEnter || ev.key == Key.Spacebar)
-                    ) {
-                        commitNumber()
-                        handled = true
-                    } else if (ev.key == Key.Back || ev.key == Key.Escape) {
-                        if (numBuffer.isNotEmpty() || numHint != null) {
-                            numBuffer = ""
-                            numHint = null
-                        } else {
-                            overlay = Overlay.NONE
-                        }
-                        handled = true
-                    } else if (isLive && ev.key == Key.MediaPrevious) {
-                        goPrevious()
-                        handled = true
-                    }
-                }
-                Overlay.CHANNELS -> {
-                    if (ev.key == Key.Back || ev.key == Key.Escape) {
-                        overlay = Overlay.NONE
-                        handled = true
-                    }
-                }
+                // M5: cualquier tecla atendida en INFO (dígitos, D-pad aunque la consuma el botón
+                // enfocado, OK/Enter, teclas de medios) reinicia el auto-ocultar de 7 s.
+                if (wasInfo && overlay == Overlay.INFO) overlayStamp += 1
             }
         }
         handled
@@ -532,18 +971,21 @@ fun PlayerScreen(
             resumeHint = null
         }
     }
-    val clock by produceState(clockText()) {
-        while (true) {
-            delay(10_000)
-            value = clockText()
+    LaunchedEffect(seekHint) {
+        if (seekHint != null) {
+            delay(1400)
+            seekHint = null
         }
     }
-    val now by produceState(System.currentTimeMillis()) {
+    // Un solo reloj de 10 s alimenta la hora de la barra y el avance del EPG.
+    val timeTick by produceState(clockText() to System.currentTimeMillis()) {
         while (true) {
             delay(10_000)
-            value = System.currentTimeMillis()
+            value = clockText() to System.currentTimeMillis()
         }
     }
+    val clock = timeTick.first
+    val now = timeTick.second
     val position by produceState(0L, exo, channel.id) {
         while (true) {
             value = exo.currentPosition.coerceAtLeast(0L)
@@ -567,31 +1009,43 @@ fun PlayerScreen(
             .background(Color.Black)
             .onPreviewKeyEvent(onKey)
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    setShutterBackgroundColor(AndroidColor.BLACK)
-                    keepScreenOn = true
-                    player = exo
+        // PlayerView dibuja los subtítulos con su SubtitleView interno aunque useController=false.
+        // Para 16:9 y 4:3 se limita el marco del PlayerView a esa proporción (centrado) y se
+        // estira el video dentro de él; el resto de proporciones ocupa toda la pantalla.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AndroidView(
+                modifier = aspectPreset.forcedRatio?.let { ratio ->
+                    Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
+                } ?: Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        setShutterBackgroundColor(AndroidColor.BLACK)
+                        keepScreenOn = true
+                        player = exo
+                    }
+                },
+                update = { view ->
+                    view.player = exo
+                    view.resizeMode = aspectPreset.resizeMode
                 }
-            },
-            update = { view ->
-                view.player = exo
-                view.resizeMode = resizeMode
-            }
-        )
+            )
+        }
 
+        // El fondo solo es enfocable sin overlay: así ▲▼ en un extremo no cae en un Box
+        // invisible mientras INFO/Canales/Pistas/Sinopsis/error están abiertos.
         Box(
             Modifier
                 .fillMaxSize()
                 .focusRequester(rootFocus)
+                .focusProperties { canFocus = overlay == Overlay.NONE && errorMessage == null }
                 .focusable()
         )
 
-        if (playbackState == Player.STATE_BUFFERING && errorMessage == null && overlay != Overlay.CHANNELS) {
+        if (playbackState == Player.STATE_BUFFERING && errorMessage == null &&
+            overlay != Overlay.CHANNELS && overlay != Overlay.TRACKS && overlay != Overlay.SYNOPSIS
+        ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Spinner(size = 44.dp)
@@ -610,7 +1064,15 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Lumo.Scrim, Color.Transparent)))
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Lumo.Scrim.copy(alpha = 0.90f),
+                                0.55f to Lumo.Scrim.copy(alpha = 0.55f),
+                                1f to Color.Transparent
+                            )
+                        )
+                    )
                     .padding(horizontal = 30.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -620,7 +1082,12 @@ fun PlayerScreen(
                         Text("EN VIVO", style = MaterialTheme.typography.labelSmall, color = Lumo.LiveRed, letterSpacing = 1.5.sp)
                     }
                 } else {
-                    Text("REPRODUCIENDO", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent, letterSpacing = 1.5.sp)
+                    Text(
+                        if (isPlaying) "REPRODUCIENDO" else "EN PAUSA",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPlaying) Lumo.Accent else Lumo.Warn,
+                        letterSpacing = 1.5.sp
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Text(clock, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -636,11 +1103,31 @@ fun PlayerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Lumo.Scrim, Color(0xF705070C))))
+                    // Gradiente con meseta oscura (α ~0.9 desde ~55 %) para que los textos y
+                    // botones sigan siendo legibles sobre video claro.
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                0.16f to Lumo.Scrim.copy(alpha = 0.60f),
+                                0.40f to Color(0xB805070C),
+                                0.55f to Color(0xE605070C),
+                                1f to Color(0xFB05070C)
+                            )
+                        )
+                    )
                     .padding(horizontal = 30.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x8005070C))
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Box(
                         modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Lumo.SurfaceHigh),
                         contentAlignment = Alignment.Center
@@ -653,20 +1140,13 @@ fun PlayerScreen(
                         )
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (isLive) {
-                                Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Lumo.AccentSoft).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                    Text("EN VIVO", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent)
-                                }
-                            }
-                            Text(
-                                channel.name,
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                        }
+                        // El distintivo "EN VIVO" ya está en la barra superior; aquí solo el nombre.
+                        Text(
+                            channel.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         if (isLive) {
                             val current = nowNext?.current
                             val next = nowNext?.next
@@ -712,7 +1192,12 @@ fun PlayerScreen(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // FlowRow: si el ancho no alcanza (p. ej. fuente grande), los botones bajan a otra fila.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (isLive) {
                         OverlayButton("Canales", Icons.Rounded.Menu, focusRequester = infoFirstButton) {
                             numHint = null
@@ -722,12 +1207,50 @@ fun PlayerScreen(
                         if (prevIdx != null && prevIdx in queue.indices && queue[prevIdx].id != channel.id) {
                             OverlayButton("Canal anterior", null) { goPrevious() }
                         }
+                    } else {
+                        OverlayButton(
+                            if (isPlaying) "Pausar" else "Reanudar",
+                            if (isPlaying) PauseIcon else Icons.Rounded.PlayArrow,
+                            focusRequester = infoFirstButton
+                        ) {
+                            numBuffer = ""
+                            numHint = null
+                            togglePause()
+                        }
+                        OverlayButton("Retroceder 10 s", RewindIcon) {
+                            numBuffer = ""
+                            numHint = null
+                            seek(-10_000)
+                        }
+                        OverlayButton("Adelantar 10 s", ForwardIcon) {
+                            numBuffer = ""
+                            numHint = null
+                            seek(10_000)
+                        }
                     }
                     OverlayButton(
-                        "Proporción: ${resizeLabel(resizeMode)}",
-                        null,
-                        focusRequester = if (!isLive) infoFirstButton else null
-                    ) { resizeMode = nextResize(resizeMode) }
+                        "Pistas y proporción",
+                        SlidersIcon
+                    ) {
+                        numBuffer = ""
+                        numHint = null
+                        overlayStamp += 1
+                        overlay = Overlay.TRACKS
+                    }
+                    if (hasSynopsis) {
+                        OverlayButton("Sinopsis", Icons.Rounded.Info) {
+                            numBuffer = ""
+                            numHint = null
+                            overlayStamp += 1
+                            overlay = Overlay.SYNOPSIS
+                        }
+                    }
+                    OverlayButton("Guardar en carpeta", FolderIcon) {
+                        numBuffer = ""
+                        numHint = null
+                        overlayStamp += 1
+                        onAddToFolder(channel)
+                    }
                     if (!isLive) {
                         OverlayButton("Desde el inicio", Icons.Rounded.Refresh) {
                             exo.seekTo(0L)
@@ -744,12 +1267,163 @@ fun PlayerScreen(
                 }
                 Text(
                     if (isLive) "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ cambia de canal, 0-9 canal directo, OK abre la lista"
-                    else "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ ±10 s",
+                    else "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ ±10 s (mantén para acelerar), ⏯ pausa",
                     style = MaterialTheme.typography.labelSmall,
                     color = Lumo.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = overlay == Overlay.TRACKS,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().background(Color(0x80000000)),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .fillMaxHeight()
+                        .background(Lumo.Bg.copy(alpha = 0.96f))
+                        .padding(vertical = 16.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 20.dp)) {
+                        Text("Pistas y proporción", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Elige con OK · Atrás para volver",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lumo.TextMuted
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(
+                        state = optionsListState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        item(key = "header_aspect") {
+                            OptionsSectionHeader("Proporción", "Ajustar = original · Rellenar = estirar · Zoom = recortar")
+                        }
+                        items(AspectPreset.entries, key = { "aspect_${it.name}" }) { preset ->
+                            OptionsRow(
+                                label = preset.label,
+                                selected = preset == aspectPreset,
+                                focusRequester = when {
+                                    preset == aspectPreset -> optionsFocus
+                                    preset == AspectPreset.entries.first() -> optionsFallbackFocus
+                                    else -> null
+                                },
+                                onClick = { aspectPreset = preset }
+                            )
+                        }
+                        if (audioChoices.size > 1) {
+                            item(key = "header_audio") {
+                                OptionsSectionHeader("Audio")
+                            }
+                            itemsIndexed(audioChoices, key = { i, _ -> "audio_$i" }) { _, choice ->
+                                OptionsRow(
+                                    label = choice.label,
+                                    selected = choice.selected,
+                                    onClick = { selectAudioTrack(choice) }
+                                )
+                            }
+                        }
+                        if (textChoices.isNotEmpty()) {
+                            item(key = "header_text") {
+                                OptionsSectionHeader("Subtítulos")
+                            }
+                            item(key = "text_off") {
+                                OptionsRow(
+                                    label = "Desactivados",
+                                    selected = textChoices.none { it.selected },
+                                    onClick = { disableTextTracks() }
+                                )
+                            }
+                            itemsIndexed(textChoices, key = { i, _ -> "text_$i" }) { _, choice ->
+                                OptionsRow(
+                                    label = choice.label,
+                                    selected = choice.selected,
+                                    onClick = { selectTextTrack(choice) }
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "OK: aplicar  ·  Atrás: volver",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Lumo.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = overlay == Overlay.SYNOPSIS && hasSynopsis,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color(0xD905070C)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.78f)
+                        .fillMaxHeight(0.86f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Lumo.Bg.copy(alpha = 0.97f))
+                        .focusRequester(synopsisFocus)
+                        .focusable()
+                        .padding(horizontal = 28.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("SINOPSIS", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent, letterSpacing = 1.5.sp)
+                    Text(
+                        channel.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val meta = listOf(channel.seriesName, channel.displayGroup, channel.year)
+                        .filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lumo.TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Lumo.Stroke))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(synopsisScroll)
+                            .padding(end = 6.dp, bottom = 8.dp)
+                    ) {
+                        Text(
+                            channel.plot.trim(),
+                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                            color = Lumo.TextPrimary
+                        )
+                    }
+                    Text(
+                        "▲▼: desplazar  ·  Atrás: volver",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Lumo.TextSecondary
+                    )
+                }
             }
         }
 
@@ -775,7 +1449,8 @@ fun PlayerScreen(
             }
         }
 
-        if (!isLive && resumeHint != null) {
+        val transientHint = seekHint ?: resumeHint
+        if (!isLive && transientHint != null) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -785,9 +1460,7 @@ fun PlayerScreen(
                     .padding(horizontal = 28.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                resumeHint?.let { hint ->
-                    Text(hint, style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
-                }
+                Text(transientHint, style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
             }
         }
 
@@ -853,21 +1526,39 @@ fun PlayerScreen(
             Box(Modifier.fillMaxSize().background(Color(0xD905070C)), contentAlignment = Alignment.Center) {
                 Column(
                     modifier = Modifier
-                        .width(520.dp)
+                        .padding(horizontal = 24.dp)
+                        .widthIn(max = 520.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Lumo.Surface)
-                        .padding(horizontal = 32.dp, vertical = 26.dp),
+                        .padding(horizontal = 28.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(Icons.Rounded.Warning, contentDescription = null, tint = Lumo.Danger, modifier = Modifier.size(36.dp))
-                    Text("No se pudo reproducir", style = MaterialTheme.typography.titleLarge)
-                    Text(errorMessage ?: "", style = MaterialTheme.typography.bodyMedium, color = Lumo.TextSecondary)
+                    Text(
+                        "No se pudo reproducir",
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        errorMessage ?: "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Lumo.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
                     Spacer(Modifier.height(2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // FlowRow: con fuente grande los botones bajan a otra fila en vez de recortarse.
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OverlayButton("Reintentar", Icons.Rounded.Refresh, focusRequester = errorFirstButton) { retry() }
                         if (queue.size > 1) {
-                            OverlayButton("Siguiente canal", Icons.Rounded.KeyboardArrowRight) { zap(1) }
+                            OverlayButton(
+                                if (isLive) "Siguiente canal" else "Siguiente",
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                            ) { zap(1) }
                         }
                         OverlayButton("Salir", Icons.Rounded.Close) { leave() }
                     }
@@ -975,6 +1666,61 @@ private fun ChannelListRow(
             )
             if (selected) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(Lumo.Accent))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionsSectionHeader(title: String, hint: String? = null) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 10.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Lumo.Accent)
+        if (hint != null) {
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = Lumo.TextMuted)
+        }
+    }
+}
+
+@Composable
+private fun OptionsRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    focusRequester: FocusRequester? = null
+) {
+    FocusableSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = 1.02f,
+        background = if (selected) Lumo.AccentSoft else Lumo.Surface,
+        focusedBackground = if (selected) Lumo.AccentSoft else Lumo.SurfaceHigh,
+        focusRequester = focusRequester
+    ) { focused ->
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected || focused) Lumo.Accent else Lumo.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            // Solo el check (con semántica "Seleccionado"): libera ancho para nombres de pista largos.
+            if (selected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = "Seleccionado",
+                    tint = Lumo.Accent,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }

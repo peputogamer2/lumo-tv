@@ -31,7 +31,7 @@ class WebPortal {
         }
         val s = socket ?: return false
         server = s
-        worker = thread(isDaemon = true, name = "lumo-portal") {
+        worker = thread(isDaemon = true, name = "chanta-portal") {
             while (!s.isClosed) {
                 val client = runCatching { s.accept() }.getOrNull() ?: continue
                 runCatching { handle(client, title, hint, onText) }
@@ -111,9 +111,9 @@ class WebPortal {
         textarea{width:100%;box-sizing:border-box;border:2px solid #2B3452;border-radius:14px;background:#141929;color:#F4F7FF;padding:14px;font-size:16px;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;outline:none;min-height:96px;display:block}
         textarea:focus{border-color:#26E6C3}
         button{margin-top:14px;margin-bottom:8px;width:100%;border:0;border-radius:14px;background:#26E6C3;color:#04201B;font-weight:800;font-size:17px;padding:15px;cursor:pointer;touch-action:manipulation;display:block}
-        .ok{color:#26E6C3;font-weight:700;font-size:18px}.muted{color:#6C7694;font-size:13px}
+        .ok{color:#26E6C3;font-weight:700;font-size:18px}.muted{color:#8B95B5;font-size:13px}
         </style></head><body><main>
-        <div class='brand'><div class='dot'>L</div>LUMO TV</div>
+        <div class='brand'><div class='dot'>C</div>CHANTA IPTV</div>
         <h1>${title.esc()}</h1>
         $body
         </main></body></html>

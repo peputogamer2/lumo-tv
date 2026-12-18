@@ -33,6 +33,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +94,20 @@ fun TextInputScreen(
     BackHandler { onCancel() }
 
     LumoBackground {
-        Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 20.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { ev ->
+                    // Escape equivale a Atrás: cancela el teclado sin alterar el resto de teclas.
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.Escape) {
+                        onCancel()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .padding(horizontal = 44.dp, vertical = 20.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(request.title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -87,6 +87,29 @@ class XtreamApiTest {
     }
 
     @Test
+    fun deduplicaStreamIdsRepetidosConservandoElPrimero() {
+        val live = XtreamApi.parseLiveStreams(
+            "[{\"name\":\"Canal 1\",\"stream_id\":10},{\"name\":\"Duplicado\",\"stream_id\":\"10\"},{\"name\":\"Canal 2\",\"stream_id\":11}]",
+            src, emptyMap()
+        )
+        assertEquals(listOf("s1:live:10", "s1:live:11"), live.map { it.id })
+        assertEquals("Canal 1", live[0].name)
+
+        val vod = XtreamApi.parseVodStreams(
+            "[{\"name\":\"Matrix\",\"stream_id\":5},{\"name\":\"Repetida\",\"stream_id\":5},{\"name\":\"Otra\",\"stream_id\":6}]",
+            src, emptyMap()
+        )
+        assertEquals(listOf("s1:movie:5", "s1:movie:6"), vod.map { it.id })
+        assertEquals("Matrix", vod[0].name)
+
+        val series = XtreamApi.parseSeries(
+            "[{\"name\":\"Serie X\",\"series_id\":3},{\"name\":\"Repetida\",\"series_id\":3}]",
+            src, emptyMap()
+        )
+        assertEquals(listOf("s1:series:3"), series.map { it.id })
+    }
+
+    @Test
     fun authCheck() {
         assertTrue(XtreamApi.isAuthOk("{\"user_info\":{\"username\":\"u\",\"auth\":1}}"))
         assertFalse(XtreamApi.isAuthOk("{\"user_info\":{\"auth\":0}}"))

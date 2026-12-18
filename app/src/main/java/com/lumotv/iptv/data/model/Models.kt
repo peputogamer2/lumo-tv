@@ -1,9 +1,10 @@
 package com.lumotv.iptv.data.model
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 import java.util.UUID
 
-const val DEFAULT_USER_AGENT = "LumoTV/1.0 (Android TV)"
+const val DEFAULT_USER_AGENT = "ChantaIPTV/1.0 (Android TV)"
 
 enum class MediaKind { LIVE, MOVIE, SERIES, EPISODE }
 
@@ -15,6 +16,7 @@ sealed interface LoadStatus {
     data class Error(val message: String) : LoadStatus
 }
 
+@Immutable
 data class PlaylistSource(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -52,6 +54,7 @@ data class PlaylistSource(
     }
 }
 
+@Immutable
 data class Channel(
     val id: String,
     val sourceId: String,
@@ -73,9 +76,17 @@ data class Channel(
     val headers: Map<String, String> = emptyMap()
 ) {
     val userAgent: String
-        get() = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: ""
+        get() {
+            if (headers.isEmpty()) return ""
+            for ((k, v) in headers) if (k.equals("User-Agent", true)) return v
+            return ""
+        }
     val referer: String
-        get() = headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value ?: ""
+        get() {
+            if (headers.isEmpty()) return ""
+            for ((k, v) in headers) if (k.equals("Referer", true)) return v
+            return ""
+        }
     val displayGroup: String
         get() = group.ifBlank { "Sin categoría" }
 
@@ -134,6 +145,7 @@ data class Channel(
     }
 }
 
+@Immutable
 data class EpgProgram(
     val title: String,
     val description: String,
@@ -144,20 +156,27 @@ data class EpgProgram(
         if (stopMs <= startMs) 0f else ((nowMs - startMs).toFloat() / (stopMs - startMs)).coerceIn(0f, 1f)
 }
 
+@Immutable
 data class EpgNowNext(
     val current: EpgProgram? = null,
     val next: EpgProgram? = null
 )
 
+@Immutable
 class Catalog(
     val sourceId: String,
     val channels: List<Channel>,
     val epg: Map<String, EpgNowNext> = emptyMap()
 ) {
-    private class Slices(channels: List<Channel>) {
-        val live: List<Channel> by lazy { channels.filter { it.kind == MediaKind.LIVE } }
-        val movies: List<Channel> by lazy { channels.filter { it.kind == MediaKind.MOVIE } }
-        val series: List<Channel> by lazy { channels.filter { it.kind == MediaKind.SERIES } }
+    private class Slices(
+        private val channels: List<Channel>,
+        private val liveOverride: List<Channel>? = null,
+        private val moviesOverride: List<Channel>? = null,
+        private val seriesOverride: List<Channel>? = null
+    ) {
+        val live: List<Channel> by lazy { liveOverride ?: channels.filter { it.kind == MediaKind.LIVE } }
+        val movies: List<Channel> by lazy { moviesOverride ?: channels.filter { it.kind == MediaKind.MOVIE } }
+        val series: List<Channel> by lazy { seriesOverride ?: channels.filter { it.kind == MediaKind.SERIES } }
         val byId: Map<String, Channel> by lazy { channels.associateBy { it.id } }
     }
 
@@ -188,10 +207,29 @@ class Catalog(
         MediaKind.EPISODE -> emptyList()
     }
 
-    fun groups(kind: MediaKind): List<String> = ofKind(kind).map { it.displayGroup }.distinct()
+    fun groups(kind: MediaKind): List<String> {
+        val out = LinkedHashSet<String>()
+        for (c in ofKind(kind)) out.add(c.displayGroup)
+        return out.toList()
+    }
 
     fun of(kind: MediaKind, group: String?): List<Channel> {
         val base = ofKind(kind)
         return if (group == null) base else base.filter { it.displayGroup == group }
+    }
+
+    companion object {
+        /**
+         * Construye un catálogo cuyas secciones ya vienen separadas por tipo (caché/etapas de carga),
+         * evitando re-filtrar las 128k entradas al primer acceso a [live]/[movies]/[series].
+         */
+        internal fun fromSlices(
+            sourceId: String,
+            channels: List<Channel>,
+            live: List<Channel>,
+            movies: List<Channel>,
+            series: List<Channel>,
+            epg: Map<String, EpgNowNext> = emptyMap()
+        ): Catalog = Catalog(sourceId, channels, epg, Slices(channels, live, movies, series))
     }
 }

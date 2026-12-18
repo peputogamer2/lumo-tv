@@ -1,8 +1,10 @@
-# Lumo TV · Reproductor IPTV para Android TV / Google TV (TCL)
+# Chanta IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
 
-**Versión actual: v1.2.1** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.2.1/app-release.apk)
+**Versión actual: v1.3.0** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.0/chanta-iptv.apk)
 
-**Lumo TV es un reproductor IPTV para Android TV / Google TV**: no incluye listas ni contenido.
+> Antes llamado Lumo TV. El paquete Android (`com.lumotv.iptv`) se mantiene igual para que la actualización desde v1.2.1 se instale encima sin perder listas, favoritos ni progreso.
+
+**Chanta IPTV es un reproductor IPTV para Android TV / Google TV**: no incluye listas ni contenido.
 Tú agregas tus propias listas **M3U/M3U8** (URL o archivo) o cuentas **Xtream Codes**; la app carga el
 **EPG XMLTV** y reproduce HLS, MPEG-TS y MP4 con **ExoPlayer (Media3)**. Nativo, moderno y pensado
 para manejarse **solo con el control remoto (D-pad)**.
@@ -10,17 +12,25 @@ para manejarse **solo con el control remoto (D-pad)**.
 ## Funcionalidades
 
 - **Reproductor IPTV, no listas**: compatible con listas M3U (get.php / .m3u / .m3u8), Xtream Codes (servidor + usuario + contraseña) y archivos `.m3u` importados (USB / almacenamiento). Las listas las pone el usuario.
-- **Cuentas y secciones**: pantalla **Cuentas** para cambiar de cuenta rápido; Sidebar con **Buscar** y **Cuentas**; Home con **Tus cuentas**, **Secciones** (TV en vivo, Películas, Series, Favoritos, Buscar) y **Continuar viendo** con progreso.
-- **Carga en etapas para cuentas gigantes**: primero carga **canales en vivo** y la UI queda usable; luego **películas y series** con estado “Cargando…” no bloqueante. El JSON se parsea **en streaming objeto por objeto** (sin árbol `org.json`) y el catálogo se guarda en una **caché binaria compacta por sección** (`filesDir/catalog_<sourceId>_<kind>.bin`) con pool de strings para no duplicar valores repetidos. El EPG XMLTV se descarga y parsea en streaming guardando solo **actual + siguiente** por canal, y se carga después de películas y series. Si falla una sección, el catálogo parcial sigue disponible. Probado con cuentas de ~10.971 canales en vivo, ~93.949 películas y ~23.261 series (JSON de 36 MB y 20 MB).
-- **Estabilidad en TV (v1.2.1)**: `android:largeHeap="true"`, catálogo con slices compartidas para no re-filtrar al llegar el EPG, y registro del último cierre inesperado (`filesDir/last_crash.txt`) visible en **Ajustes → Último cierre inesperado**.
+- **Marca nueva (v1.3.0)**: la app se llama **Chanta IPTV**, con logo de un **lonco mapuche** (trarilonko y poncho) en el ícono y el banner de Android TV.
+- **Actualizaciones desde la app**: al abrirse revisa GitHub Releases en segundo plano (y cada 6 h al volver a la app); si hay una versión nueva muestra un aviso en Inicio y en **Ajustes → Actualizaciones** con el botón **Actualizar**, que descarga el APK, pide permiso de instalación la primera vez y abre el instalador de Android. También hay **Buscar actualización** manual, se muestra tu **versión instalada** y puedes **desactivar las actualizaciones automáticas** desde **Ajustes → Actualizaciones**.
+- **Memoria de navegación (v1.3.0)**: al entrar al reproductor, abrir una serie, buscar o cambiar de sección y volver, la app conserva la categoría, sección virtual o filtro Favoritos, el scroll y el foco donde estabas (TV en vivo, Películas, Series, Detalle de serie y Favoritos).
+- **Favoritos como acceso rápido (v1.3.0)**: pantalla **Favoritos** con pestañas **Todos / Canales / Películas / Series** y contadores; fila de **Favoritos** en Inicio; botón de favorito en el detalle de series y filtro **♥ Favoritos** en Películas/Series. También puedes **fijar secciones y categorías en favoritos** (botón de corazón en la lista de categorías) y entrar directo desde Favoritos.
+- **Búsqueda más fácil (v1.3.0)**: la tecla **Menú ☰** o **Buscar** del control abre el buscador desde cualquier pantalla principal, y el Sidebar mantiene su entrada **Buscar**.
+- **Botón Atrás (v1.3.0)**: en una sección vuelve a Inicio (ya no cierra la app); en Inicio, **una pulsación** abre el buscador y **dos pulsaciones seguidas** preguntan si quieres salir.
+- **Sinopsis (v1.3.0)**: si tu lista trae la sinopsis de películas o series, aparece el botón **Sinopsis** en el detalle de series, en Películas/Series y en el OSD del reproductor; ábrela con OK y ciérrala con Atrás.
+- **Carpetas personales (v1.3.0)**: crea todas las **carpetas** que quieras en la sección **Carpetas** y guarda canales, películas y series para tenerlos cuando quieras. Cada carpeta aparece automáticamente como una sección propia (en Inicio y en Carpetas), se puede marcar en **favoritos** y tiene su propia búsqueda local. El **buscador global** incluye tus carpetas solo si marcas **Incluir carpetas en el buscador global** en Carpetas; si no, las buscas desde la sección Carpetas. Puedes añadir contenido desde la propia carpeta (**Añadir contenido**), desde el detalle de una serie o desde el botón **Guardar en carpeta** del reproductor.
+- **Cuentas y secciones**: pantalla **Cuentas** para cambiar de cuenta rápido; Sidebar con **Carpetas**, **Buscar**, **Favoritos** y **Cuentas**; Home con **Tus cuentas**, **Secciones** (TV en vivo, Películas, Series, Favoritos, Buscar, Carpetas), **Favoritos**, **Carpetas** y **Continuar viendo** con progreso.
+- **Carga en etapas para cuentas gigantes**: primero carga **canales en vivo** y la UI queda usable; luego **películas y series** con estado “Cargando…” no bloqueante. El JSON se parsea **en streaming objeto por objeto** (sin árbol `org.json`) y el catálogo se guarda en una **caché binaria compacta por sección** (`filesDir/catalog_<sourceId>_<kind>.bin`) con pool de strings para no duplicar valores repetidos. El EPG XMLTV se descarga y parsea en streaming guardando solo **actual + siguiente** por canal, y se carga después de películas y series. Si falla una sección, el catálogo parcial sigue disponible.
+- **Estabilidad en TV**: `android:largeHeap="true"`, catálogo con slices compartidas para no re-filtrar al llegar el EPG, y registro del último cierre inesperado (`filesDir/last_crash.txt`) visible en **Ajustes → Último cierre inesperado**.
 - **Bienvenida con novedades**: al estrenar una versión se muestra una pantalla de bienvenida con las novedades desde v1.0.0; también se puede revisar con **Ver novedades** en Ajustes.
 - **TV en vivo**: secciones virtuales (**Chile, Deportes, Latinoamérica, Infantil, Noticias, Entretenimiento, Internacional**) + categorías reales, numeración, logos, EPG actual con barra de progreso, filtro **Favoritos** y estado vacío “Sin favoritos en vivo”.
 - **Películas y Series**: panel lateral de categorías (con contadores) que reemplaza los chips horizontales; pósters con progreso; en Xtream las series abren el detalle con temporadas y episodios.
 - **Progreso de películas y episodios**: se guarda y se **reanuda automáticamente**; barra de progreso en pósters, **Continuar viendo**, resultados de búsqueda y episodios; botón **Desde el inicio** en el OSD del reproductor y **Borrar progreso** en Ajustes.
 - **Búsqueda global**: se ejecuta en segundo plano, es insensible a mayúsculas y tildes, y agrupa resultados en **Canales / Películas / Series**.
-- **Colores configurables**: 8 paletas de acento (**Menta, Violeta, Azul, Naranja, Rosa, Rojo, Verde, Dorado**) en **Ajustes → Apariencia**; persistentes y aplicadas en vivo.
+- **Colores y fondos configurables (v1.3.0)**: 8 paletas de acento (**Menta, Violeta, Azul, Naranja, Rosa, Rojo, Verde, Dorado**) en **Ajustes → Apariencia**; los botones, superficies y fondos se tiñen juntos con esa paleta. Fondos predeterminados **Plano, Aurora, Textura mapuche y Ondas**, más la opción de **elegir tu propia imagen de fondo** (se oscurece un poco para mantener la legibilidad).
 - **Teclado en pantalla + portal web desde el celular**: al pedir una URL, la TV muestra `http://IP_DEL_TV:8787`; abres esa dirección en el celular y pegas la URL M3U larga con el teclado del teléfono. Adiós a escribir 120 caracteres con el control.
-- **Reproductor ExoPlayer / Media3** (no VLC): `◀ ▶` cambia de canal (zapping), `OK` abre la lista de canales, `▲ ▼` muestra controles (proporción Ajustar/Rellenar/Zoom, favorito, EPG, “Canal anterior”, “Desde el inicio” en películas/episodios), `Atrás` sale. Escribe `0-9` para sintonizar por número de canal (`OK` confirma al instante) y usa `⏮` (`MediaPrevious`) o el botón “Canal anterior” para volver al último canal visto. En películas/episodios `◀ ▶` = ±10 s. Reintento automático y fallback `.m3u8` ↔ `.ts`. Soporta HLS, MPEG-TS y MP4.
+- **Reproductor ExoPlayer / Media3** (no VLC): `◀ ▶` cambia de canal dentro de la sección actual (zapping), `OK` abre la lista de canales, `▲ ▼` muestra controles, `Atrás` sale. En el OSD: **Opciones** (proporción **Ajustar / Rellenar / Zoom / 16:9 / 4:3**, pista de **audio** y **subtítulos** si el contenido los trae), favorito, EPG, **Sinopsis** si hay, “Canal anterior” y “Desde el inicio” en películas/episodios. Escribe `0-9` para sintonizar por número de canal (`OK` confirma al instante) y usa `⏮` (`MediaPrevious`) o el botón “Canal anterior” para volver al último canal visto. En películas/episodios `◀ ▶` = ±10 s. Reintento automático y fallback `.m3u8` ↔ `.ts`. Soporta HLS, MPEG-TS y MP4.
 - **Favoritos**, **Multi-lista** (varias listas guardadas, activar/actualizar/borrar, EPG propio opcional por lista).
 - **Headers por canal**: respeta `#EXTVLCOPT` (User-Agent/Referer), `#KODIPROP` y `|User-Agent=…` típicos de listas M3U.
 
@@ -31,9 +41,10 @@ para manejarse **solo con el control remoto (D-pad)**.
 1. **Compila el APK** (ver abajo) → el instalable es `app\build\outputs\apk\release\app-release.apk` (`debug\app-debug.apk` solo para probar).
 2. En la TV: instala **Downloader by AFTVnews** desde Play Store (o activa *Opciones de desarrollador → Depuración USB/ADB*).
 3. En el PC (carpeta del repo, en PowerShell): `.\scripts\serve-apk.ps1` → muestra una URL `http://IP_DE_TU_PC:8000/app-release.apk` en la LAN (no necesita administrador; si Windows pregunta por el firewall, permitir en redes privadas).
-4. En Downloader escribe esa URL → descarga e instala. Abre **Lumo TV** desde la fila de apps o el launcher de Android TV.
-5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.2.1**:
-   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.2.1/app-release.apk`
+4. En Downloader escribe esa URL → descarga e instala. Abre **Chanta IPTV** desde la fila de apps o el launcher de Android TV.
+5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.3.0**:
+   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.0/chanta-iptv.apk`
+   (si ya tienes Lumo TV v1.2.1 instalado, cuando salga la v1.3.0 la app te avisará y podrás actualizar desde **Ajustes → Actualizaciones** o desde el aviso de Inicio).
 6. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
    ```powershell
    $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
@@ -46,13 +57,27 @@ para manejarse **solo con el control remoto (D-pad)**.
 
 1. Al abrir por primera vez pulsa **Lista M3U** o **Xtream Codes** y sigue las pantallas (o importa un `.m3u` desde **Ajustes**).
 2. La carga va **por etapas**: primero aparecen los canales en vivo y ya puedes navegar; películas y series terminan de cargar en segundo plano con “Cargando…”. El catálogo queda cacheado por sección para los próximos inicios.
-3. **TV en vivo** → elige una sección virtual (Chile, Deportes, etc.) o categoría real → canal → `OK` reproduce.
-4. En **Películas** o **Series** elige categoría en el panel lateral; al salir de una película o episodio queda el progreso y aparece en **Continuar viendo**. En el OSD usa **Desde el inicio** para reiniciar.
-5. **Buscar** (Sidebar o Home) busca en canales, películas y series a la vez, sin importar tildes ni mayúsculas. **Cuentas** (Sidebar) cambia de lista al instante.
-6. Dentro del reproductor: `OK` lista de canales · `◀ ▶` cambiar canal (zapping) o ±10 s en VOD · `0-9` canal directo (`OK` confirma) · `⏮` último canal · `▲ ▼` controles · `Atrás` salir.
-7. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, cambiar la paleta de color en **Apariencia**, revisar **Ver novedades** y **Último cierre inesperado**, borrar el progreso de reproducción, limpiar historial/favoritos o borrar listas.
+3. **TV en vivo** → elige una sección virtual (Chile, Deportes, etc.) o categoría real → canal → `OK` reproduce. El botón de corazón de cada sección/categoría la fija en **Favoritos**.
+4. En **Películas** o **Series** elige categoría en el panel lateral (o **♥ Favoritos**); si el foco está sobre un título con sinopsis, pulsa **Sinopsis**; al salir de una película o episodio queda el progreso y aparece en **Continuar viendo**. En el OSD usa **Desde el inicio** para reiniciar.
+5. **Buscar** (Sidebar, Home o la tecla **Menú ☰** del control) busca en canales, películas y series a la vez, sin importar tildes ni mayúsculas. **Cuentas** (Sidebar) cambia de lista al instante.
+6. **Carpetas**: en el Sidebar entra a **Carpetas** → **Nueva carpeta** (ponle el nombre que quieras; puedes crear todas las que necesites). Dentro de una carpeta usa **Añadir contenido** para buscar y guardar canales, películas o series; con **Renombrar**, **Eliminar** y el corazón la administras, y **Favorito** la fija en Inicio/Favoritos. El interruptor **Incluir carpetas en el buscador global** decide si el buscador general busca también en tus carpetas; la búsqueda dentro de Carpetas y de cada carpeta funciona siempre.
+7. Dentro del reproductor: `OK` lista de canales · `◀ ▶` cambiar canal dentro de la sección actual (zapping) o ±10 s en VOD · tecla de pausa `⏯` pausa/continúa · `0-9` canal directo (`OK` confirma) · `⏮` último canal · `▲ ▼` controles · **Pistas y proporción** para proporción, audio y subtítulos · **Sinopsis** si la lista la trae · **Guardar en carpeta** para guardar lo que estás viendo · `Atrás` sale.
+8. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, cambiar el color de los botones y el fondo de pantalla en **Apariencia**, revisar **Actualizaciones** (versión instalada, interruptor de automáticas, **Buscar actualización** y **Actualizar**), **Ver novedades**, **Último cierre inesperado**, borrar el progreso de reproducción, limpiar historial/favoritos o borrar listas.
 
 ## Novedades
+
+### v1.3.0 (versionCode 5) — Chanta IPTV: nuevo nombre, fondos a tu color y más control
+- **La app ahora se llama Chanta IPTV**, con nuevo logo de un lonco mapuche en el ícono y el banner. El paquete Android y las preferencias se mantienen para actualizar desde v1.2.1 sin perder datos.
+- **Autoactualización desde GitHub**: revisa la última release al abrirse (y cada 6 h), avisa en Inicio y en Ajustes → Actualizaciones, descarga el APK y abre el instalador (pide permiso de fuentes desconocidas la primera vez). Botón **Buscar actualización** manual, **versión instalada** visible e interruptor para **desactivar las actualizaciones automáticas**.
+- **La UI recuerda dónde estabas**: categoría, sección virtual, filtro Favoritos, scroll y foco se conservan al volver del reproductor, del detalle de serie, de la búsqueda o de otra sección. El detalle de serie no vuelve a pedir episodios ya cargados.
+- **Favoritos como acceso rápido**: pestañas Todos / Canales / Películas / Series con contadores en Favoritos; fila de Favoritos en Inicio; botón de favorito en el detalle de series; filtro ♥ Favoritos en Películas y Series; **secciones y categorías favoritas** con botón de corazón y accesos directos.
+- **Carpetas personales**: nueva sección **Carpetas** para crear todas las carpetas que quieras y guardar lo que te guste (canales, películas y series). Cada carpeta se agrega sola a tus secciones (Home y Carpetas), se puede marcar en **favoritos**, tiene búsqueda local y zapping acotado a su contenido; se administra con **Renombrar / Eliminar / Añadir contenido**. El **buscador global** busca en tus carpetas solo si marcas **Incluir carpetas en el buscador global**; si no, las buscas desde la sección Carpetas. También puedes guardar desde el detalle de serie y desde el botón **Guardar en carpeta** del reproductor.
+- **Zapping con flechas dentro de la sección actual**: la cola de canales ahora es la sección/filtro/búsqueda desde donde entraste (TV en vivo, Favoritos, Inicio, búsqueda, Carpetas).
+- **Búsqueda más fácil**: la tecla Menú/Buscar del control abre el buscador; en Inicio, Atrás una vez abre el buscador y dos veces seguidas pregunta si quieres salir; en otras secciones Atrás vuelve a Inicio.
+- **Reproductor**: cambio de pista de audio y subtítulos si el contenido los trae (panel **Pistas y proporción** con D-pad), proporciones **Ajustar, Rellenar, Zoom, 16:9 y 4:3**, botón **Sinopsis** en el OSD cuando la lista la trae y botón **Guardar en carpeta** para guardar el contenido en tus carpetas. En películas y episodios el OSD incluye **Pausar/Reanudar**, **Retroceder 10 s** y **Adelantar 10 s** (además de ◀ ▶, las teclas ⏪/⏩ del mando y la tecla de pausa). Mantén apretado ◀ ▶ (o ⏪/⏩) y el salto se vuelve acumulativo y cada vez más rápido (hasta 120 s por paso); al soltar se detiene y se muestra «Adelantando/Retrocediendo ±N s».
+- **Sinopsis** en películas y series cuando la lista la incluye: botón en el detalle de serie, en Películas/Series y en el reproductor.
+- **Color y fondos**: el color de los botones tiñe también superficies y fondos; 4 fondos predeterminados (**Plano, Aurora, Textura mapuche, Ondas**) que cambian de color junto con los botones, además de tu propia **imagen de fondo**.
+- **Pulido de UI**: más contraste en textos, foco inicial correcto en estados vacíos y errores, y textos más claros.
 
 ### v1.2.1 (versionCode 4) — fix de estabilidad para cuentas gigantes
 - Corrige el cierre inesperado en cuentas Xtream muy grandes (~11k canales en vivo, ~94k películas, ~23k series).
@@ -80,7 +105,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 
 ## Listas recomendadas
 
-Lumo TV **no incluye ni vende listas**: estas son fuentes públicas y gratuitas de terceros (iptv-org y Free-TV) que puedes pegar tú mismo en **Lista M3U**:
+Chanta IPTV **no incluye ni vende listas**: estas son fuentes públicas y gratuitas de terceros (iptv-org y Free-TV) que puedes pegar tú mismo en **Lista M3U**:
 
 - **iptv-org Chile** (221 canales chilenos): `https://iptv-org.github.io/iptv/countries/cl.m3u`
 - **iptv-org Español** (2472 canales en español): `https://iptv-org.github.io/iptv/languages/spa.m3u`
@@ -97,7 +122,7 @@ $env:JAVA_HOME = (Get-ChildItem .tools\jdk -Directory | Select-Object -First 1).
 ```
 Salidas instalables:
 - `app\build\outputs\apk\debug\app-debug.apk` (~15 MB, para probar)
-- `app\build\outputs\apk\release\app-release.apk` (~2,4 MB, minificado y firmado con la debug key; sirve igual para instalar por sideload)
+- `app\build\outputs\apk\release\app-release.apk` (~2,5 MB, minificado y firmado con la debug key; sirve igual para instalar por sideload)
 
 ## Estructura
 
@@ -105,27 +130,32 @@ Salidas instalables:
 app/src/main/java/com/lumotv/iptv/
   data/          modelos (Catalog con slices compartidas), M3uParser, XmltvParser (streaming, solo actual+siguiente por canal),
                  XtreamApi + xtream/StreamingJson (JSON en streaming), CatalogCodec (caché binaria por sección con pool de strings),
-                 PlaylistStore, CatalogRepository (carga en etapas, EPG diferido tras películas/series),
-                 PlaybackProgress, WebPortal
+                 PlaylistStore, CatalogRepository (carga en etapas, EPG diferido tras películas/series, fondos),
+                 PlaybackProgress, WebPortal, model/SectionFavorites (claves de secciones favoritas),
+                 model/Folders (Folder + FolderRules: serialización, altas/bajas, búsqueda por nombre),
+                 update/AppUpdate (versión pura) + update/UpdateManager (GitHub Releases, descarga APK, instalador)
   CrashLog.kt    registro del último cierre inesperado (`filesDir/last_crash.txt`)
-  ui/theme/      Lumo (colores), paletas de acento, LumoTheme, LumoIcons
-  ui/components/ FocusableSurface, Sidebar (Inicio, TV en vivo, Películas, Series, Buscar, Cuentas, Favoritos, Ajustes),
-                 tarjetas, chips, paneles, estados vacíos/error
-  ui/screens/    Home (Tus cuentas, Secciones, Continuar viendo), WelcomeScreen + ReleaseNotes (bienvenida y novedades por versión),
+  ui/theme/      Lumo (colores derivados del acento, 8 paletas con color secundario), BackgroundStyle, LumoTheme, LumoIcons
+  ui/components/ FocusableSurface, Sidebar (Inicio, TV en vivo, Películas, Series, Carpetas, Buscar, Favoritos, Cuentas, Ajustes),
+                 tarjetas, chips, paneles, estados vacíos/error, Backdrops (Plano, Aurora, Textura, Ondas, Mi imagen),
+                 FolderPickerOverlay (selector "Guardar en carpetas" desde el detalle de serie y el reproductor)
+  ui/screens/    Home (Tus cuentas, Secciones, Favoritos, Carpetas, Continuar viendo), WelcomeScreen + ReleaseNotes (bienvenida y novedades),
                  AccountsScreen (Cuentas), Live + LiveSections (TV), Vod (Películas/Series), SeriesDetail, Favorites,
-                 Search + SearchEngine (búsqueda global),
-                 Settings (Apariencia, Ver novedades, Último cierre inesperado, Borrar progreso), TextInput (teclado)
-  ui/player/     PlayerScreen (ExoPlayer + OSD + zapping + fallback + Desde el inicio)
-  ui/App.kt      navegación por pila + flujos de alta (askText)
+                 Folders (Carpetas: lista, carpetas favoritas, búsqueda local, detalle, renombrar/eliminar, añadir contenido),
+                 Search + SearchEngine (búsqueda global; incluye carpetas si la opción está activada), SynopsisOverlay (sinopsis),
+                 Settings (Apariencia: color + fondo, Actualizaciones, Ver novedades, Último cierre inesperado), TextInput (teclado)
+  ui/player/     PlayerScreen (ExoPlayer + OSD + pistas de audio/subtítulos + proporciones + sinopsis + zapping + fallback)
+  ui/ScreenState.kt estado de UI recordado entre pantallas (categoría, filtro, scroll, foco)
+  ui/App.kt      navegación por pila + flujos de alta (askText) + atajos de teclado + Atrás en Inicio con confirmación
   ui/Route.kt    rutas y TextInputRequest
-app/src/test/    tests JVM de parsers, Xtream, zap numérico y módulos puros de 1.2.0/1.2.1
-agents/          briefs de cada agente (Arquitecto, Datos, UI, Reproductor, QA); cada cambio pasa por un Revisor independiente
+app/src/test/    tests JVM de parsers, Xtream, zap numérico, versiones de actualización y módulos puros
+agents/          briefs de cada agente (Arquitecto, Datos, UI, Reproductor, QA) + Revisor y Crítico de UI independientes
 docs/PLAN.md     tablero de trabajo y decisiones
 ```
 
 ## Notas legales
 
-- **Lumo TV es solo un reproductor IPTV para Android TV / Google TV.** No incluye, vende, aloja ni distribuye listas, canales, películas, series ni ningún contenido.
+- **Chanta IPTV es solo un reproductor IPTV para Android TV / Google TV.** No incluye, vende, aloja ni distribuye listas, canales, películas, series ni ningún contenido.
 - El repositorio **no contiene listas ni credenciales**: las listas M3U o cuentas Xtream Codes las agrega el usuario. Las únicas listas mencionadas son enlaces públicos y legales de terceros (iptv-org y Free-TV/IPTV).
 - **Solo streaming estándar HTTP/HTTPS**: reproduce lectura directa (HLS `.m3u8`, MPEG-TS y MP4) con ExoPlayer. No usa P2P, AceStream, SopCast ni protocolos que compartan ancho de banda hacia afuera.
-- Lumo TV no está afiliado a iptv-org, Free-TV ni a ningún canal o proveedor. Cada usuario es responsable de usar fuentes con licencia o permiso correspondiente.
+- Chanta IPTV no está afiliado a iptv-org, Free-TV ni a ningún canal o proveedor. Cada usuario es responsable de usar fuentes con licencia o permiso correspondiente.

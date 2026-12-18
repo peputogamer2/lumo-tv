@@ -94,6 +94,8 @@ object StreamingJson {
         private var pos = 0
         private var len = 0
         private var eof = false
+        // Reutilizado por readNumber para no reconstruir el texto de enteros comunes.
+        private val numDigits = CharArray(48)
 
         fun peek(): Int {
             if (pos >= len) {
@@ -112,9 +114,18 @@ object StreamingJson {
         }
 
         fun read(): Int {
-            val c = peek()
-            if (c >= 0) pos++
-            return c
+            if (pos < len) return buf[pos++].code
+            if (eof) return -1
+            val n = reader.read(buf)
+            if (n <= 0) {
+                eof = true
+                len = 0
+                pos = 0
+                return -1
+            }
+            pos = 1
+            len = n
+            return buf[0].code
         }
 
         fun skipWhitespace() {
@@ -183,7 +194,21 @@ object StreamingJson {
         private fun readString(): String {
             // Consume '"' inicial
             read()
+            // Camino rápido: cadena sin escapes contenida en el buffer actual -> una sola asignación.
+            val start = pos
+            var i = pos
+            while (i < len) {
+                val c = buf[i]
+                if (c == '"') {
+                    pos = i + 1
+                    return String(buf, start, i - start)
+                }
+                if (c == '\\') break
+                i++
+            }
+            pos = i
             val sb = StringBuilder(32)
+            if (i > start) sb.append(buf, start, i - start)
             while (true) {
                 val c = read()
                 if (c == -1) throw malformed("Cadena sin cerrar")
@@ -226,15 +251,48 @@ object StreamingJson {
         }
 
         private fun readNumber(): Any {
-            val sb = StringBuilder(16)
-            var isInteger = true
-            if (peek() == '-'.code) sb.append(read().toChar())
-            while (isDigit(peek())) sb.append(read().toChar())
-            if (peek() == '.'.code) {
-                isInteger = false
+            val negative = peek() == '-'.code
+            if (negative) read()
+            var value = 0L
+            var count = 0
+            var overflow = false
+            var longDigits: StringBuilder? = null
+            while (true) {
+                val c = peek()
+                if (c < '0'.code || c > '9'.code) break
+                read()
+                val d = c - '0'.code
+                if (count < numDigits.size) {
+                    numDigits[count] = c.toChar()
+                } else {
+                    var b = longDigits
+                    if (b == null) {
+                        b = StringBuilder(count + 8).append(numDigits, 0, numDigits.size)
+                        longDigits = b
+                    }
+                    b.append(c.toChar())
+                }
+                count++
+                if (!overflow) {
+                    if (value > (Long.MAX_VALUE - d) / 10L) overflow = true else value = value * 10L + d
+                }
+            }
+            val next = peek()
+            if (next != '.'.code && next != 'e'.code && next != 'E'.code) {
+                if (count == 0) throw malformed("Numero invalido")
+                if (!overflow) return if (negative) -value else value
+                // Fuera de rango Long (incluido Long.MIN_VALUE): camino exacto original.
+                val text = numberText(negative, numDigits, longDigits, count)
+                return text.toLongOrNull() ?: text.toDoubleOrNull() ?: throw malformed("Numero invalido")
+            }
+            // Decimal o exponente: reconstruye el texto exacto y delega a Double.parseDouble.
+            val sb = numberTextBuilder(negative, numDigits, longDigits, count, 24)
+            if (next == '.'.code) {
                 sb.append(read().toChar())
                 var digits = 0
-                while (isDigit(peek())) {
+                while (true) {
+                    val c = peek()
+                    if (c < '0'.code || c > '9'.code) break
                     sb.append(read().toChar())
                     digits++
                 }
@@ -242,24 +300,42 @@ object StreamingJson {
             }
             val ec = peek()
             if (ec == 'e'.code || ec == 'E'.code) {
-                isInteger = false
                 sb.append(read().toChar())
                 val sign = peek()
                 if (sign == '+'.code || sign == '-'.code) sb.append(read().toChar())
                 var digits = 0
-                while (isDigit(peek())) {
+                while (true) {
+                    val c = peek()
+                    if (c < '0'.code || c > '9'.code) break
                     sb.append(read().toChar())
                     digits++
                 }
                 if (digits == 0) throw malformed("Numero invalido")
             }
-            val text = sb.toString()
-            if (text.isEmpty() || text == "-") throw malformed("Numero invalido")
-            return if (isInteger) {
-                text.toLongOrNull() ?: text.toDoubleOrNull() ?: throw malformed("Numero invalido")
-            } else {
-                text.toDoubleOrNull() ?: throw malformed("Numero invalido")
-            }
+            return sb.toString().toDoubleOrNull() ?: throw malformed("Numero invalido")
+        }
+
+        private fun numberTextBuilder(
+            negative: Boolean,
+            digits: CharArray,
+            longDigits: StringBuilder?,
+            count: Int,
+            capacity: Int
+        ): StringBuilder {
+            val sb = StringBuilder(capacity)
+            if (negative) sb.append('-')
+            if (longDigits != null) sb.append(longDigits) else sb.append(digits, 0, count)
+            return sb
+        }
+
+        private fun numberText(
+            negative: Boolean,
+            digits: CharArray,
+            longDigits: StringBuilder?,
+            count: Int
+        ): String {
+            val sb = numberTextBuilder(negative, digits, longDigits, count, count + 1)
+            return sb.toString()
         }
 
         private fun readLiteral(word: String) {

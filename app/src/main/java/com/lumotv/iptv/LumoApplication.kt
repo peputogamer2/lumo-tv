@@ -8,15 +8,19 @@ import coil.memory.MemoryCache
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.PlaylistStore
 import com.lumotv.iptv.data.model.DEFAULT_USER_AGENT
+import com.lumotv.iptv.data.update.UpdateManager
 import okhttp3.OkHttpClient
 
 class LumoApplication : Application(), ImageLoaderFactory {
     val repository: CatalogRepository by lazy { CatalogRepository(this, PlaylistStore(this)) }
+    val updates: UpdateManager by lazy { UpdateManager(this) }
 
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
         repository.start()
+        updates.attach(this)
+        updates.checkIfStale()
     }
 
     override fun newImageLoader(): ImageLoader {

@@ -6,6 +6,8 @@ import com.lumotv.iptv.data.m3u.M3uParser
 import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.DEFAULT_USER_AGENT
+import com.lumotv.iptv.data.model.Folder
+import com.lumotv.iptv.data.model.FolderRules
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.data.model.PlaybackProgress
@@ -18,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel as CoroutineChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,17 +30,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.BufferedInputStream
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.io.Reader
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
@@ -77,6 +80,9 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     private val _favorites = MutableStateFlow(store.loadFavorites())
     val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
 
+    private val _favoriteSections = MutableStateFlow(store.loadFavoriteSections())
+    val favoriteSections: StateFlow<Set<String>> = _favoriteSections.asStateFlow()
+
     private val _recents = MutableStateFlow(store.loadRecents())
     val recents: StateFlow<List<Channel>> = _recents.asStateFlow()
 
@@ -86,12 +92,58 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     private val _paletteId = MutableStateFlow(store.loadPaletteId())
     val paletteId: StateFlow<String> = _paletteId.asStateFlow()
 
+    private val _backgroundImagePath = MutableStateFlow(store.loadBackgroundImagePath())
+    val backgroundImagePath: StateFlow<String?> = _backgroundImagePath.asStateFlow()
+
+    private val _backgroundId = MutableStateFlow(
+        store.loadBackgroundId().let { stored ->
+            val valid = stored in BACKGROUND_IDS
+            val usable = valid && !(stored == "imagen" && _backgroundImagePath.value == null)
+            val safe = if (usable) stored else "plano"
+            if (safe != stored) store.saveBackgroundId(safe)
+            safe
+        }
+    )
+    val backgroundId: StateFlow<String> = _backgroundId.asStateFlow()
+
+    private val _folders = MutableStateFlow(store.loadFolders())
+    /** Carpetas personales del usuario, en orden de creación. Cada una es una sección propia. */
+    val folders: StateFlow<List<Folder>> = _folders.asStateFlow()
+
+    private val _favoriteFolders: MutableStateFlow<Set<String>> = MutableStateFlow(
+        store.loadFavoriteFolders().let { stored ->
+            // Depura ids de carpetas que ya no existen para no dejar favoritos huérfanos.
+            val validIds = _folders.value.mapTo(HashSet()) { it.id }
+            val pruned = stored.filterTo(LinkedHashSet()) { it in validIds }
+            if (pruned != stored) store.saveFavoriteFolders(pruned)
+            pruned
+        }
+    )
+    /** Ids de carpetas marcadas como favoritas (acceso rápido en Carpetas, Inicio y Favoritos). */
+    val favoriteFolders: StateFlow<Set<String>> = _favoriteFolders.asStateFlow()
+
+    private val _searchFolders = MutableStateFlow(store.loadSearchFolders())
+    /** Si está activo, el buscador global busca también dentro de las carpetas. */
+    val searchFolders: StateFlow<Boolean> = _searchFolders.asStateFlow()
+
     private var loadJob: Job? = null
     private var epgJob: Job? = null
 
     @Volatile
     private var epgCall: Call? = null
-    private val seriesCache = HashMap<String, List<Channel>>()
+    private val seriesCache = ConcurrentHashMap<String, List<Channel>>()
+    private val foldersLock = Any()
+
+    // Señal conflada para persistir el progreso fuera del hilo principal, siempre con el último mapa.
+    private val progressPersist = CoroutineChannel<Unit>(CoroutineChannel.CONFLATED)
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (ignored in progressPersist) {
+                runCatching { store.saveProgress(_progress.value) }
+            }
+        }
+    }
 
     fun start() {
         loadJob?.cancel()
@@ -111,6 +163,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     private fun isCurrent(source: PlaylistSource): Boolean = currentSource()?.id == source.id
 
     private suspend fun loadActiveInternal(refresh: Boolean) {
+        seriesCache.clear()
         val source = currentSource()
         if (source == null) {
             cancelEpg()
@@ -132,14 +185,18 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             }
         } else {
             runInterruptible(Dispatchers.IO) {
-                store.loadSections(source.id).filterValues { it.fingerprint == fp }.toMutableMap()
+                val loaded = LinkedHashMap<MediaKind, CachedSection>()
+                for ((kind, section) in store.loadSections(source.id)) {
+                    if (section.fingerprint == fp) loaded[kind] = section
+                }
+                loaded
             }
         }
         val oldEpg = existing?.epg ?: _catalog.value?.takeIf { it.sourceId == source.id }?.epg ?: emptyMap()
         val publishCached = cached.isNotEmpty() && existing == null
         existing = null // no retener el catálogo anterior durante toda la carga
         if (publishCached) {
-            _catalog.value = Catalog(source.id, combineSections(cached), oldEpg)
+            _catalog.value = catalogFromSections(source.id, cached, oldEpg)
         }
         val now = System.currentTimeMillis()
         val allFresh = !refresh && SECTION_ORDER.all { kind ->
@@ -168,7 +225,28 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     private fun publishSections(sourceId: String, sections: Map<MediaKind, CachedSection>) {
         if (currentSource()?.id != sourceId) return
         val oldEpg = _catalog.value?.takeIf { it.sourceId == sourceId }?.epg ?: emptyMap()
-        _catalog.value = Catalog(sourceId, combineSections(sections), oldEpg)
+        _catalog.value = catalogFromSections(sourceId, sections, oldEpg)
+    }
+
+    /**
+     * Construye el [Catalog] con las secciones ya separadas por tipo, sin volver a recorrer y
+     * filtrar las 128k entradas en el primer acceso a live/movies/series.
+     */
+    private fun catalogFromSections(
+        sourceId: String,
+        sections: Map<MediaKind, CachedSection>,
+        epg: Map<String, com.lumotv.iptv.data.model.EpgNowNext>
+    ): Catalog {
+        val live = sections[MediaKind.LIVE]?.channels ?: emptyList()
+        val movies = sections[MediaKind.MOVIE]?.channels ?: emptyList()
+        val series = sections[MediaKind.SERIES]?.channels ?: emptyList()
+        val all = when {
+            movies.isEmpty() && series.isEmpty() -> live
+            live.isEmpty() && series.isEmpty() -> movies
+            live.isEmpty() && movies.isEmpty() -> series
+            else -> combineSections(sections)
+        }
+        return Catalog.fromSlices(sourceId, all, live, movies, series, epg)
     }
 
     // ---------------------------------------------------------------- M3U (en etapas por secciones)
@@ -351,10 +429,13 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         val source = _sources.value.firstOrNull { it.id == series.sourceId }
             ?: throw IOException("Fuente no encontrada")
         val url = XtreamApi.apiUrl(source.url, source.username, source.password, "get_series_info", "series_id=${series.seriesId}")
-        val json = httpText(url, "")
-        val eps = XtreamApi.parseSeriesInfo(json, source, series)
-        seriesCache[series.id] = eps
-        return eps
+        // La descarga, el parseo JSON y la construcción de episodios se hacen en IO, no en Main.
+        return withContext(Dispatchers.IO) {
+            val json = httpText(url, "")
+            val eps = XtreamApi.parseSeriesInfo(json, source, series)
+            seriesCache[series.id] = eps
+            eps
+        }
     }
 
     private fun cancelEpg() {
@@ -412,6 +493,8 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             cancelEpg()
             _activeSourceId.value = source.id
             store.saveActiveSourceId(source.id)
+            // No dejar visible el catálogo de la cuenta anterior mientras carga la nueva fuente.
+            _catalog.value = null
             loadActive(refresh = true)
         }
     }
@@ -451,8 +534,13 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     fun importM3uFromUri(uri: Uri, displayName: String): PlaylistSource {
         val id = java.util.UUID.randomUUID().toString()
         val file = store.importedFile("$id.m3u")
-        context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-            ?: throw IOException("No se pudo leer el archivo")
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("No se pudo leer el archivo")
+            input.use { src -> file.outputStream().use { out -> src.copyTo(out, STREAM_BUFFER) } }
+        } catch (e: Exception) {
+            runCatching { file.delete() }
+            throw e
+        }
         val source = PlaylistSource(id = id, name = displayName.ifBlank { "Lista importada" }, type = SourceType.M3U, url = "file://${file.absolutePath}")
         addSource(source, activate = true)
         return source
@@ -461,8 +549,10 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     // ---------------------------------------------------------------- favoritos / recientes
 
     fun toggleFavorite(channelId: String) {
+        val id = channelId.trim()
+        if (id.isEmpty()) return
         val current = _favorites.value
-        val next = if (channelId in current) current - channelId else current + channelId
+        val next = if (id in current) current - id else current + id
         _favorites.value = next
         store.saveFavorites(next)
     }
@@ -470,11 +560,32 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     fun clearFavorites() {
         _favorites.value = emptySet()
         store.saveFavorites(emptySet())
+        _favoriteSections.value = emptySet()
+        store.saveFavoriteSections(emptySet())
+    }
+
+    fun toggleSectionFavorite(key: String) {
+        if (com.lumotv.iptv.data.model.FavoriteKeys.parse(key) == null) return
+        val current = _favoriteSections.value
+        val next = if (key in current) current - key else current + key
+        _favoriteSections.value = next
+        store.saveFavoriteSections(next)
+    }
+
+    fun clearFavoriteSections() {
+        _favoriteSections.value = emptySet()
+        store.saveFavoriteSections(emptySet())
     }
 
     fun addRecent(channel: Channel) {
         if (channel.kind == MediaKind.EPISODE) return
-        val next = (listOf(channel) + _recents.value.filterNot { it.id == channel.id }).take(MAX_RECENTS)
+        val current = _recents.value
+        val next = ArrayList<Channel>(minOf(current.size + 1, MAX_RECENTS))
+        next.add(channel)
+        for (c in current) {
+            if (next.size >= MAX_RECENTS) break
+            if (c.id != channel.id) next.add(c)
+        }
         _recents.value = next
         store.saveRecents(next)
     }
@@ -494,9 +605,9 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         if (atEdge) {
             if (channel.id !in current) return
             val next = LinkedHashMap<String, PlaybackProgress>(current.size)
-            current.forEach { (id, p) -> if (id != channel.id) next[id] = p }
+            for ((id, p) in current) if (id != channel.id) next[id] = p
             _progress.value = next
-            store.saveProgress(next)
+            persistProgress()
             return
         }
         val entry = PlaybackProgress(
@@ -504,31 +615,57 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             durationMs = durationMs,
             updatedAt = System.currentTimeMillis()
         )
-        val ordered = ArrayList<Pair<String, PlaybackProgress>>(current.size + 1)
-        ordered.add(channel.id to entry)
-        current.forEach { (id, p) -> if (id != channel.id) ordered.add(id to p) }
-        ordered.sortByDescending { it.second.updatedAt }
-        val next = LinkedHashMap<String, PlaybackProgress>()
-        for ((id, p) in ordered) {
-            if (next.size >= MAX_PROGRESS_ENTRIES) break
-            next[id] = p
+        // Camino habitual: el mapa ya está ordenado por updatedAt descendente y la entrada nueva
+        // es la más reciente -> inserción directa sin ArrayList<Pair> ni ordenamiento.
+        val next = LinkedHashMap<String, PlaybackProgress>(minOf(current.size + 1, MAX_PROGRESS_ENTRIES))
+        next[channel.id] = entry
+        var previous = entry.updatedAt
+        var sorted = true
+        var count = 1
+        for ((id, p) in current) {
+            if (id == channel.id) continue
+            if (p.updatedAt > previous) sorted = false
+            previous = p.updatedAt
+            if (count < MAX_PROGRESS_ENTRIES) {
+                next[id] = p
+                count++
+            }
         }
-        _progress.value = next
-        store.saveProgress(next)
+        if (!sorted) {
+            // Reloj hacia atrás o mapa cargado fuera de orden: mismo resultado que el sort estable.
+            val ordered = ArrayList<Pair<String, PlaybackProgress>>(current.size + 1)
+            ordered.add(channel.id to entry)
+            for ((id, p) in current) if (id != channel.id) ordered.add(id to p)
+            ordered.sortByDescending { it.second.updatedAt }
+            val rebuilt = LinkedHashMap<String, PlaybackProgress>(minOf(ordered.size, MAX_PROGRESS_ENTRIES))
+            for ((id, p) in ordered) {
+                if (rebuilt.size >= MAX_PROGRESS_ENTRIES) break
+                rebuilt[id] = p
+            }
+            _progress.value = rebuilt
+        } else {
+            _progress.value = next
+        }
+        persistProgress()
     }
 
     fun clearProgress(channelId: String) {
         val current = _progress.value
         if (channelId !in current) return
         val next = LinkedHashMap<String, PlaybackProgress>(current.size)
-        current.forEach { (id, p) -> if (id != channelId) next[id] = p }
+        for ((id, p) in current) if (id != channelId) next[id] = p
         _progress.value = next
-        store.saveProgress(next)
+        persistProgress()
     }
 
     fun clearAllProgress() {
         _progress.value = emptyMap()
-        store.saveProgress(emptyMap())
+        persistProgress()
+    }
+
+    /** Persiste el último mapa de progreso en IO (conflado: escrituras intermedias no bloquean Main). */
+    private fun persistProgress() {
+        progressPersist.trySend(Unit)
     }
 
     fun setPalette(id: String) {
@@ -538,32 +675,206 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         store.savePaletteId(clean)
     }
 
+    /** Elige el estilo de fondo ("plano", "aurora", "textura", "ondas" o "imagen"). */
+    fun setBackground(id: String) {
+        val clean = id.trim().lowercase(java.util.Locale.ROOT)
+        if (clean.isEmpty() || clean == _backgroundId.value) return
+        if (clean !in BACKGROUND_IDS) return
+        if (clean == "imagen") {
+            val path = _backgroundImagePath.value
+            if (path == null || !File(path).exists()) return
+        }
+        _backgroundId.value = clean
+        store.saveBackgroundId(clean)
+    }
+
+    /** Copia la imagen elegida por el usuario al almacenamiento privado y la usa como fondo. */
+    fun setCustomBackground(uri: Uri): Boolean {
+        val dir = store.backgroundDir()
+        val target = File(dir, "fondo_${System.currentTimeMillis()}.img")
+        return runCatching {
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("No se pudo leer la imagen")
+            input.use { src ->
+                target.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = src.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_BACKGROUND_BYTES) throw IOException("La imagen es demasiado grande (máximo 20 MB)")
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            if (target.length() < 16L) {
+                target.delete()
+                throw IOException("La imagen está vacía")
+            }
+            val old = _backgroundImagePath.value
+            _backgroundImagePath.value = target.absolutePath
+            store.saveBackgroundImagePath(target.absolutePath)
+            _backgroundId.value = "imagen"
+            store.saveBackgroundId("imagen")
+            runCatching { dir.listFiles()?.forEach { f -> if (f.name != target.name) f.delete() } }
+            if (old != null && old != target.absolutePath) runCatching { File(old).delete() }
+            true
+        }.getOrElse {
+            runCatching { target.delete() }
+            false
+        }
+    }
+
+    fun clearCustomBackground() {
+        val old = _backgroundImagePath.value
+        _backgroundImagePath.value = null
+        store.saveBackgroundImagePath(null)
+        if (old != null) runCatching { File(old).delete() }
+        if (_backgroundId.value == "imagen") {
+            _backgroundId.value = "plano"
+            store.saveBackgroundId("plano")
+        }
+    }
+
+    // ---------------------------------------------------------------- carpetas personales
+
+    /** Crea una carpeta con [name] (saneado). Devuelve la carpeta creada o null si el nombre queda vacío. */
+    fun createFolder(name: String): Folder? {
+        val clean = FolderRules.cleanName(name)
+        if (clean.isEmpty()) return null
+        val folder = Folder(name = clean)
+        synchronized(foldersLock) {
+            val next = _folders.value + folder
+            _folders.value = next
+            store.saveFolders(next)
+        }
+        return folder
+    }
+
+    /** Renombra la carpeta [id]. Devuelve false si no existe o el nombre queda vacío. */
+    fun renameFolder(id: String, name: String): Boolean {
+        val clean = FolderRules.cleanName(name)
+        if (clean.isEmpty()) return false
+        synchronized(foldersLock) {
+            val current = _folders.value
+            val idx = current.indexOfFirst { it.id == id }
+            if (idx < 0) return false
+            if (current[idx].name == clean) return true
+            val next = current.toMutableList().also { it[idx] = current[idx].copy(name = clean) }
+            _folders.value = next
+            store.saveFolders(next)
+            return true
+        }
+    }
+
+    /** Borra la carpeta [id] y su marca de favorita. El contenido del catálogo no se toca. */
+    fun deleteFolder(id: String) {
+        synchronized(foldersLock) {
+            val current = _folders.value
+            if (current.none { it.id == id }) return
+            val next = current.filterNot { it.id == id }
+            _folders.value = next
+            store.saveFolders(next)
+            if (id in _favoriteFolders.value) {
+                val favs = _favoriteFolders.value - id
+                _favoriteFolders.value = favs
+                store.saveFavoriteFolders(favs)
+            }
+        }
+    }
+
+    /** Agrega [channelId] a la carpeta [folderId]. Devuelve false si ya estaba, no existe o la carpeta está llena. */
+    fun addToFolder(folderId: String, channelId: String): Boolean {
+        synchronized(foldersLock) {
+            val current = _folders.value
+            val idx = current.indexOfFirst { it.id == folderId }
+            if (idx < 0) return false
+            val updated = FolderRules.addItem(current[idx], channelId) ?: return false
+            val next = current.toMutableList().also { it[idx] = updated }
+            _folders.value = next
+            store.saveFolders(next)
+            return true
+        }
+    }
+
+    /** Quita [channelId] de la carpeta [folderId]. Devuelve false si no estaba o la carpeta no existe. */
+    fun removeFromFolder(folderId: String, channelId: String): Boolean {
+        synchronized(foldersLock) {
+            val current = _folders.value
+            val idx = current.indexOfFirst { it.id == folderId }
+            if (idx < 0) return false
+            val updated = FolderRules.removeItem(current[idx], channelId) ?: return false
+            val next = current.toMutableList().also { it[idx] = updated }
+            _folders.value = next
+            store.saveFolders(next)
+            return true
+        }
+    }
+
+    /** Agrega o quita [channelId] de la carpeta [folderId] según corresponda. */
+    fun toggleFolderItem(folderId: String, channelId: String): Boolean {
+        val id = channelId.trim()
+        if (id.isEmpty()) return false
+        synchronized(foldersLock) {
+            val current = _folders.value
+            val idx = current.indexOfFirst { it.id == folderId }
+            if (idx < 0) return false
+            val folder = current[idx]
+            val updated = if (id in folder.itemIds) {
+                FolderRules.removeItem(folder, id)
+            } else {
+                FolderRules.addItem(folder, id)
+            } ?: return false
+            val next = current.toMutableList().also { it[idx] = updated }
+            _folders.value = next
+            store.saveFolders(next)
+            return true
+        }
+    }
+
+    /** Marca o desmarca una carpeta como favorita. */
+    fun toggleFolderFavorite(folderId: String) {
+        synchronized(foldersLock) {
+            if (_folders.value.none { it.id == folderId }) return
+            val current = _favoriteFolders.value
+            val next = if (folderId in current) current - folderId else current + folderId
+            _favoriteFolders.value = next
+            store.saveFavoriteFolders(next)
+        }
+    }
+
+    fun clearFavoriteFolders() {
+        synchronized(foldersLock) {
+            if (_favoriteFolders.value.isEmpty()) return
+            _favoriteFolders.value = emptySet()
+            store.saveFavoriteFolders(emptySet())
+        }
+    }
+
+    /** Activa o desactiva que el buscador global incluya el contenido de las carpetas. */
+    fun setSearchFolders(enabled: Boolean) {
+        if (_searchFolders.value == enabled) return
+        _searchFolders.value = enabled
+        store.saveSearchFolders(enabled)
+    }
+
     // ---------------------------------------------------------------- red
 
-    private suspend fun httpBytes(url: String, userAgent: String = "", headers: Map<String, String> = emptyMap()): ByteArray =
+    private suspend fun httpText(url: String, userAgent: String = ""): String =
+        fetchStreaming(url, userAgent) { input ->
+            InputStreamReader(input, Charsets.UTF_8).use { it.readText() }
+        }
+
+    /** Abre la respuesta HTTP y entrega su cuerpo como InputStream (sin acumular el JSON en memoria). */
+    private suspend fun <T> fetchStreaming(
+        url: String,
+        userAgent: String = "",
+        parse: (InputStream) -> T
+    ): T =
         runInterruptible(Dispatchers.IO) {
             val req = Request.Builder()
                 .url(url)
                 .header("User-Agent", userAgent.ifBlank { DEFAULT_USER_AGENT })
-                .apply { headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) header(k, v) } }
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("El servidor respondió HTTP ${resp.code}")
-                resp.body?.bytes() ?: ByteArray(0)
-            }
-        }
-
-    private suspend fun httpText(url: String, userAgent: String = ""): String {
-        val bytes = httpBytes(url, userAgent)
-        return openReader(bytes).use { it.readText() }
-    }
-
-    /** Abre la respuesta HTTP y entrega su cuerpo como InputStream (sin acumular el JSON en memoria). */
-    private suspend fun <T> fetchStreaming(url: String, parse: (InputStream) -> T): T =
-        runInterruptible(Dispatchers.IO) {
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", DEFAULT_USER_AGENT)
                 .build()
             client.newCall(req).execute().use { resp -> readStreaming(resp, parse) }
         }
@@ -584,14 +895,6 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         return if (b0 == 0x1f && b1 == 0x8b) GZIPInputStream(input, STREAM_BUFFER) else input
     }
 
-    private fun openReader(bytes: ByteArray): Reader {
-        val stream = if (isGzip(bytes)) GZIPInputStream(ByteArrayInputStream(bytes)) else ByteArrayInputStream(bytes)
-        return InputStreamReader(stream, Charsets.UTF_8)
-    }
-
-    private fun isGzip(bytes: ByteArray): Boolean =
-        bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()
-
     private fun prettyError(e: Exception): String = when (e) {
         is java.net.UnknownHostException -> "Sin conexión a internet o servidor inexistente"
         is java.net.SocketTimeoutException -> "El servidor tardó demasiado en responder"
@@ -602,10 +905,12 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     companion object {
         private const val CACHE_TTL_MS = 6 * 3_600_000L
         private const val MAX_RECENTS = 20
+        private const val MAX_BACKGROUND_BYTES = 20L * 1024 * 1024
         private const val MAX_PROGRESS_ENTRIES = 500
         private const val PROGRESS_START_MS = 5_000L
         private const val PROGRESS_END_MS = 15_000L
         private const val STREAM_BUFFER = 1 shl 16
+        private val BACKGROUND_IDS = setOf("plano", "aurora", "textura", "ondas", "imagen")
         private val SECTION_ORDER = listOf(MediaKind.LIVE, MediaKind.MOVIE, MediaKind.SERIES)
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -60,6 +61,7 @@ import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.EpgNowNext
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.ui.theme.BackgroundStyle
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 import kotlin.math.roundToInt
@@ -80,12 +82,25 @@ fun kindIcon(kind: MediaKind): ImageVector = when (kind) {
 
 @Composable
 fun LumoBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val style = Lumo.backgroundStyle
+    val imagePath = Lumo.backgroundImagePath
+    val bgTop = Lumo.BgTop
+    val bg = Lumo.Bg
+    val bgBrush = remember(bgTop, bg) { Brush.verticalGradient(listOf(bgTop, bg, bg)) }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Lumo.BgTop, Lumo.Bg, Lumo.Bg))),
-        content = content
-    )
+            .background(bgBrush)
+    ) {
+        when (style) {
+            BackgroundStyle.PLANO -> Unit
+            BackgroundStyle.AURORA -> AuroraBackdrop()
+            BackgroundStyle.TEXTURA -> TexturaBackdrop()
+            BackgroundStyle.ONDAS -> OndasBackdrop()
+            BackgroundStyle.IMAGEN -> ImagenBackdrop(imagePath)
+        }
+        content()
+    }
 }
 
 /**
@@ -153,7 +168,7 @@ fun TvButton(
         focusRequester = focusRequester
     ) { focused ->
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+            modifier = Modifier.alpha(if (enabled) 1f else 0.5f).padding(horizontal = 18.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -190,8 +205,12 @@ fun RemoteImage(
         Box(modifier) { fallback() }
         return
     }
+    val context = LocalContext.current
+    val request = remember(context, url) {
+        ImageRequest.Builder(context).data(url).crossfade(180).build()
+    }
     SubcomposeAsyncImage(
-        model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(180).build(),
+        model = request,
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier,
@@ -324,7 +343,7 @@ fun StatusBanner(status: LoadStatus, onRetry: () -> Unit, modifier: Modifier = M
             modifier = modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0x33FF5C7A))
+                .background(Lumo.Danger.copy(alpha = 0.20f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -473,12 +492,20 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
-    progress: Float? = null
+    progress: Float? = null,
+    onFocused: (() -> Unit)? = null
 ) {
     Column(modifier = modifier) {
         FocusableSurface(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .then(
+                    if (onFocused != null) {
+                        Modifier.onFocusChanged { if (it.isFocused) onFocused() }
+                    } else Modifier
+                ),
             shape = RoundedCornerShape(12.dp),
             focusedScale = 1.06f,
             background = Lumo.SurfaceHigh,
@@ -509,7 +536,7 @@ fun PosterCard(
                     }
                 }
                 val p = progress
-                if (p != null && p > 0.01f && p < 0.99f) {
+                if (p != null && p >= 0.02f && p <= 0.98f) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -590,7 +617,6 @@ fun RecentCard(
                 )
             }
             val p = progress
-            val showProgress = p != null && p > 0.01f && p < 0.99f
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -599,12 +625,12 @@ fun RecentCard(
                         color = when (channel.kind) {
                             MediaKind.LIVE -> Lumo.Accent
                             MediaKind.MOVIE -> Lumo.Warn
-                            else -> Color(0xFF8FA8FF)
+                            else -> Lumo.SeriesBlue
                         },
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
-                    if (showProgress && p != null) {
+                    if (p != null && p >= 0.02f && p <= 0.98f) {
                         Text(
                             progressPercentLabel(p),
                             style = MaterialTheme.typography.labelSmall,
@@ -625,7 +651,7 @@ fun RecentCard(
             }
         }
         val p = progress
-        if (p != null && p > 0.01f && p < 0.99f) {
+        if (p != null && p >= 0.02f && p <= 0.98f) {
             LumoProgressBar(
                 fraction = p,
                 modifier = Modifier

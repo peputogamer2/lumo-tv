@@ -3,6 +3,8 @@ package com.lumotv.iptv.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.lumotv.iptv.data.model.Channel
+import com.lumotv.iptv.data.model.Folder
+import com.lumotv.iptv.data.model.FolderRules
 import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.data.model.PlaybackProgress
 import com.lumotv.iptv.data.model.PlaylistSource
@@ -44,6 +46,13 @@ class PlaylistStore(context: Context) {
 
     fun saveFavorites(ids: Set<String>) {
         prefs.edit().putStringSet(KEY_FAVORITES, ids).apply()
+    }
+
+    fun loadFavoriteSections(): Set<String> =
+        prefs.getStringSet(KEY_FAVORITE_SECTIONS, emptySet())?.toSet() ?: emptySet()
+
+    fun saveFavoriteSections(keys: Set<String>) {
+        prefs.edit().putStringSet(KEY_FAVORITE_SECTIONS, keys).apply()
     }
 
     fun loadRecents(): List<Channel> {
@@ -101,7 +110,7 @@ class PlaylistStore(context: Context) {
 
     fun deleteCache(sourceId: String) {
         val dir = appContext.filesDir
-        for (kind in MediaKind.values()) {
+        for (kind in SECTION_KINDS) {
             val name = sectionName(sourceId, kind)
             File(dir, name).delete()
             File(dir, "$name.tmp").delete()
@@ -142,6 +151,59 @@ class PlaylistStore(context: Context) {
         prefs.edit().putString(KEY_PALETTE, id).apply()
     }
 
+    // ---------------------------------------------------------------- fondo de pantalla
+
+    fun loadBackgroundId(): String =
+        prefs.getString(KEY_BACKGROUND, null)?.takeIf { it.isNotBlank() } ?: "plano"
+
+    fun saveBackgroundId(id: String) {
+        prefs.edit().putString(KEY_BACKGROUND, id).apply()
+    }
+
+    /** Ruta absoluta de la imagen de fondo personalizada, o null si no existe / fue borrada. */
+    fun loadBackgroundImagePath(): String? =
+        prefs.getString(KEY_BACKGROUND_IMAGE, null)?.takeIf { it.isNotBlank() && File(it).exists() }
+
+    fun saveBackgroundImagePath(path: String?) {
+        prefs.edit().apply {
+            if (path == null) remove(KEY_BACKGROUND_IMAGE) else putString(KEY_BACKGROUND_IMAGE, path)
+        }.apply()
+    }
+
+    // ---------------------------------------------------------------- carpetas personales
+
+    fun loadFolders(): List<Folder> = FolderRules.parse(prefs.getString(KEY_FOLDERS, null))
+
+    fun saveFolders(folders: List<Folder>) {
+        // Si el JSON guardado no se puede reconstruir tal cual (p. ej. raíz truncada), conserva una
+        // copia de seguridad antes de sobrescribirlo para no perder las carpetas originales.
+        val raw = prefs.getString(KEY_FOLDERS, null)
+        if (!raw.isNullOrBlank()) {
+            val recovered = FolderRules.parse(raw)
+            val rootBroken = runCatching { JSONArray(raw) }.isFailure
+            if (rootBroken || (recovered.isEmpty() && raw.trim() != "[]")) {
+                runCatching { File(appContext.filesDir, FOLDERS_BACKUP_FILE).writeText(raw) }
+            }
+        }
+        prefs.edit().putString(KEY_FOLDERS, FolderRules.serialize(folders)).apply()
+    }
+
+    fun loadFavoriteFolders(): Set<String> =
+        prefs.getStringSet(KEY_FAVORITE_FOLDERS, emptySet())?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+
+    fun saveFavoriteFolders(ids: Set<String>) {
+        prefs.edit().putStringSet(KEY_FAVORITE_FOLDERS, ids).apply()
+    }
+
+    /** Si está activo, el buscador global incluye el contenido de las carpetas del usuario. */
+    fun loadSearchFolders(): Boolean = prefs.getBoolean(KEY_SEARCH_FOLDERS, false)
+
+    fun saveSearchFolders(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SEARCH_FOLDERS, enabled).apply()
+    }
+
+    fun backgroundDir(): File = File(appContext.filesDir, "backgrounds").apply { mkdirs() }
+
     fun importedFile(name: String): File = File(File(appContext.filesDir, "imported").apply { mkdirs() }, name)
 
     private fun sectionFile(sourceId: String, kind: MediaKind): File =
@@ -151,9 +213,16 @@ class PlaylistStore(context: Context) {
         private const val KEY_SOURCES = "sources"
         private const val KEY_ACTIVE = "active_source"
         private const val KEY_FAVORITES = "favorites"
+        private const val KEY_FAVORITE_SECTIONS = "favorite_sections"
         private const val KEY_RECENTS = "recents"
         private const val KEY_PROGRESS = "playback_progress"
         private const val KEY_PALETTE = "theme_palette"
+        private const val KEY_BACKGROUND = "theme_background"
+        private const val KEY_BACKGROUND_IMAGE = "theme_background_image"
+        private const val KEY_FOLDERS = "folders"
+        private const val KEY_FAVORITE_FOLDERS = "favorite_folders"
+        private const val KEY_SEARCH_FOLDERS = "search_folders"
+        private const val FOLDERS_BACKUP_FILE = "folders_corrupt.bak"
         private const val DEFAULT_PALETTE = "menta"
         private val SECTION_KINDS = listOf(MediaKind.LIVE, MediaKind.MOVIE, MediaKind.SERIES)
 

@@ -1,11 +1,15 @@
 package com.lumotv.iptv.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,35 +34,52 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.lumotv.iptv.CrashLog
+import com.lumotv.iptv.LumoApplication
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.PlaylistSource
 import com.lumotv.iptv.data.model.SourceType
+import com.lumotv.iptv.data.update.UpdateState
 import com.lumotv.iptv.data.xtream.XtreamApi
 import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.StatusBanner
 import com.lumotv.iptv.ui.components.TvButton
+import com.lumotv.iptv.ui.theme.BackgroundStyle
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 import com.lumotv.iptv.ui.theme.LumoPalette
 import com.lumotv.iptv.ui.theme.LumoTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
+private const val BACKGROUND_MAX_BYTES = 20L * 1024L * 1024L
+private const val BACKGROUND_OK_MESSAGE = "Fondo aplicado."
+private const val BACKGROUND_ERROR_MESSAGE = "No se pudo usar la imagen (máx. 20 MB)."
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     repo: CatalogRepository,
@@ -74,17 +96,74 @@ fun SettingsScreen(
 ) {
     val firstFocus = remember { FocusRequester() }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
+    var confirmData by remember { mutableStateOf<String?>(null) }
+    var backgroundMessage by remember { mutableStateOf<String?>(null) }
     val appContext = LocalContext.current.applicationContext
     var crashRefresh by remember { mutableStateOf(0) }
     val crashText = remember(crashRefresh) { CrashLog.formatForUi(appContext) }
     val paletteId by repo.paletteId.collectAsStateWithLifecycle()
     val progress by repo.progress.collectAsStateWithLifecycle()
+    val backgroundId by repo.backgroundId.collectAsStateWithLifecycle()
+    val backgroundImagePath by repo.backgroundImagePath.collectAsStateWithLifecycle()
+    val updates = remember(appContext) { (appContext as LumoApplication).updates }
+    val updateState by updates.state.collectAsStateWithLifecycle()
+    val autoUpdate by updates.autoEnabled.collectAsStateWithLifecycle()
     var showWhatsNew by remember { mutableStateOf(false) }
+    var whatsNewSeen by remember { mutableStateOf(false) }
+    val whatsNewFocus = remember { FocusRequester() }
+    val settingsListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            backgroundMessage = null
+            // La copia del archivo (hasta 20 MB) puede tardar: fuera del hilo principal para no congelar la TV.
+            scope.launch {
+                val message = withContext(Dispatchers.IO) {
+                    val size = runCatching {
+                        appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                    }.getOrNull()
+                    when {
+                        size != null && size > BACKGROUND_MAX_BYTES ->
+                            "La imagen pesa más de 20 MB. Elige una más liviana."
+                        repo.setCustomBackground(uri) -> BACKGROUND_OK_MESSAGE
+                        else -> BACKGROUND_ERROR_MESSAGE
+                    }
+                }
+                backgroundMessage = message
+            }
+        }
+    }
+    var pendingSourceFocus by remember { mutableStateOf<Int?>(null) }
+    val sourceRowFocus = remember { mutableMapOf<String, FocusRequester>() }
+    val sourceFocusTarget = pendingSourceFocus?.let { idx ->
+        if (sources.isEmpty()) -1 else idx.coerceIn(0, sources.lastIndex)
+    }
     LaunchedEffect(showWhatsNew) {
         if (!showWhatsNew) {
             delay(170)
-            runCatching { firstFocus.requestFocus() }
+            runCatching { if (whatsNewSeen) whatsNewFocus.requestFocus() else firstFocus.requestFocus() }
         }
+    }
+    // Al borrar una lista, el foco pasa a la vecina (o a «Lista M3U (URL)» si no queda ninguna).
+    LaunchedEffect(sources.size, pendingSourceFocus) {
+        val target = sourceFocusTarget ?: return@LaunchedEffect
+        repeat(6) {
+            delay(90)
+            val ok = if (target < 0) {
+                runCatching { firstFocus.requestFocus() }.isSuccess
+            } else if (target == 0) {
+                runCatching { firstFocus.requestFocus() }.isSuccess
+            } else {
+                val rowId = sources.getOrNull(target)?.id
+                val requester = rowId?.let { sourceRowFocus.getOrPut(it) { FocusRequester() } }
+                requester != null && runCatching { requester.requestFocus() }.isSuccess
+            }
+            if (ok) {
+                pendingSourceFocus = null
+                return@LaunchedEffect
+            }
+        }
+        pendingSourceFocus = null
     }
     if (showWhatsNew) {
         BackHandler { showWhatsNew = false }
@@ -96,6 +175,7 @@ fun SettingsScreen(
         return
     }
     LazyColumn(
+        state = settingsListState,
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -119,7 +199,11 @@ fun SettingsScreen(
                 isActive = isActive,
                 catalog = if (isActive) catalog else null,
                 confirmDelete = confirmDelete == s.id,
-                focusRequester = if (index == 0) firstFocus else null,
+                focusRequester = when {
+                    index == 0 -> firstFocus
+                    index == sourceFocusTarget -> sourceRowFocus.getOrPut(s.id) { FocusRequester() }
+                    else -> null
+                },
                 onActivate = {
                     confirmDelete = null
                     repo.setActiveSource(s.id)
@@ -136,6 +220,7 @@ fun SettingsScreen(
                 onDelete = {
                     if (confirmDelete == s.id) {
                         confirmDelete = null
+                        pendingSourceFocus = sources.indexOfFirst { it.id == s.id }.coerceAtLeast(0)
                         repo.removeSource(s.id)
                     } else {
                         confirmDelete = s.id
@@ -149,7 +234,11 @@ fun SettingsScreen(
             }
         }
         item(key = "add-buttons") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+            FlowRow(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 TvButton("Lista M3U (URL)", onAddM3u, icon = Icons.Rounded.Add, focusRequester = if (sources.isEmpty()) firstFocus else null)
                 TvButton("Xtream Codes", onAddXtream, icon = Icons.Rounded.Add, primary = false)
                 TvButton("Archivo .m3u", onImportFile, icon = Icons.Rounded.Add, primary = false)
@@ -161,7 +250,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("APARIENCIA", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted)
-                Text("Color de acento de la interfaz", style = MaterialTheme.typography.bodySmall, color = Lumo.TextSecondary)
+                Text("Color de los botones y acentos", style = MaterialTheme.typography.bodySmall, color = Lumo.TextSecondary)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Lumo.palettes.chunked(4).forEach { rowPalettes ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,6 +264,86 @@ fun SettingsScreen(
                         }
                     }
                 }
+                Text(
+                    "Fondo de pantalla",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lumo.TextSecondary,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text(
+                    "Los fondos cambian de color junto con tus botones.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Lumo.TextMuted
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackgroundStyle.entries.chunked(3).forEach { rowStyles ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowStyles.forEach { style ->
+                                BackgroundChip(
+                                    style = style,
+                                    active = backgroundId == style.id,
+                                    hasImage = backgroundImagePath != null,
+                                    onClick = {
+                                        if (style == BackgroundStyle.IMAGEN && backgroundImagePath == null) {
+                                            runCatching { imagePicker.launch(arrayOf("image/*")) }
+                                        } else {
+                                            repo.setBackground(style.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (backgroundImagePath != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 96.dp, height = 54.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, Lumo.Stroke, RoundedCornerShape(8.dp))
+                        ) {
+                            AsyncImage(
+                                model = File(backgroundImagePath!!),
+                                contentDescription = "Vista previa de tu fondo",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    TvButton(
+                        if (backgroundImagePath == null) "Elegir imagen de fondo" else "Cambiar imagen",
+                        { backgroundMessage = null; runCatching { imagePicker.launch(arrayOf("image/*")) } },
+                        icon = Icons.Rounded.Add,
+                        primary = false
+                    )
+                    if (backgroundImagePath != null) {
+                        TvButton(
+                            "Quitar imagen",
+                            { backgroundMessage = null; repo.clearCustomBackground() },
+                            icon = Icons.Rounded.Delete,
+                            primary = false
+                        )
+                    }
+                }
+                val bgMsg = backgroundMessage
+                if (bgMsg != null) {
+                    Text(
+                        bgMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bgMsg == BACKGROUND_OK_MESSAGE) Lumo.Accent else Lumo.Danger
+                    )
+                }
+                if (backgroundImagePath != null) {
+                    Text(
+                        "La imagen se atenúa detrás de los textos para que todo se lea bien.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Lumo.TextMuted
+                    )
+                }
             }
         }
         item(key = "data-title") {
@@ -182,13 +351,57 @@ fun SettingsScreen(
         }
         item(key = "data-buttons") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvButton("Actualizar lista", { repo.loadActive(true) }, icon = Icons.Rounded.Refresh, primary = false)
-                    TvButton("Borrar progreso", { repo.clearAllProgress() }, icon = Icons.Rounded.Delete, primary = false)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TvButton("Limpiar historial", { repo.clearRecents() }, icon = Icons.Rounded.Delete, primary = false)
-                    TvButton("Borrar favoritos", { repo.clearFavorites() }, icon = Icons.Rounded.Delete, primary = false)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TvButton(
+                        "Actualizar lista",
+                        { confirmData = null; repo.loadActive(true) },
+                        icon = Icons.Rounded.Refresh,
+                        primary = false
+                    )
+                    // Borrados en dos pasos: el primer OK pide confirmación y el segundo ejecuta.
+                    TvButton(
+                        if (confirmData == "progress") "¿Confirmar? OK otra vez" else "Borrar progreso",
+                        {
+                            if (confirmData == "progress") {
+                                confirmData = null
+                                repo.clearAllProgress()
+                            } else {
+                                confirmData = "progress"
+                            }
+                        },
+                        icon = Icons.Rounded.Delete,
+                        primary = false
+                    )
+                    TvButton(
+                        if (confirmData == "recents") "¿Confirmar? OK otra vez" else "Limpiar historial",
+                        {
+                            if (confirmData == "recents") {
+                                confirmData = null
+                                repo.clearRecents()
+                            } else {
+                                confirmData = "recents"
+                            }
+                        },
+                        icon = Icons.Rounded.Delete,
+                        primary = false
+                    )
+                    TvButton(
+                        if (confirmData == "favorites") "¿Confirmar? OK otra vez" else "Borrar favoritos y secciones",
+                        {
+                            if (confirmData == "favorites") {
+                                confirmData = null
+                                repo.clearFavorites()
+                                repo.clearFavoriteFolders()
+                            } else {
+                                confirmData = "favorites"
+                            }
+                        },
+                        icon = Icons.Rounded.Delete,
+                        primary = false
+                    )
                 }
                 if (progress.isNotEmpty()) {
                     Text(
@@ -196,6 +409,136 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = Lumo.TextSecondary
                     )
+                }
+            }
+        }
+        item(key = "updates") {
+            Column(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Lumo.Surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ACTUALIZACIONES", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted)
+                Text("Versión instalada: ${updates.installedVersion}", style = MaterialTheme.typography.titleMedium)
+                FocusableSurface(
+                    onClick = { updates.setAutoEnabled(!autoUpdate) },
+                    shape = RoundedCornerShape(10.dp),
+                    focusedScale = 1.04f,
+                    background = Lumo.SurfaceHigh,
+                    focusedBackground = Lumo.SurfaceSoft,
+                    borderColor = Lumo.Accent
+                ) { focused ->
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 40.dp, height = 22.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (autoUpdate) Lumo.Accent else Lumo.Stroke)
+                                .padding(horizontal = 3.dp),
+                            contentAlignment = if (autoUpdate) Alignment.CenterEnd else Alignment.CenterStart
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(if (autoUpdate) Lumo.OnAccent else Lumo.TextSecondary)
+                            )
+                        }
+                        Column {
+                            Text(
+                                "Actualizaciones automáticas: ${if (autoUpdate) "Activadas" else "Desactivadas"}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (focused) Lumo.Accent else Lumo.TextPrimary
+                            )
+                            Text(
+                                if (autoUpdate) "Revisa GitHub al abrir la app y cada 6 horas"
+                                else "Solo se revisa cuando pulsas Buscar actualización",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Lumo.TextMuted
+                            )
+                        }
+                    }
+                }
+                val st = updateState
+                val statusText = when (st) {
+                    is UpdateState.Idle -> if (autoUpdate) "La app revisa GitHub automáticamente al abrirse."
+                    else "Actualizaciones automáticas desactivadas."
+                    is UpdateState.Checking -> "Buscando actualizaciones…"
+                    is UpdateState.UpToDate -> "Estás en la última versión disponible."
+                    is UpdateState.Available -> "¡Nueva versión ${st.release.versionName} disponible!"
+                    is UpdateState.Downloading -> {
+                        val pct = if (st.totalBytes > 0L) {
+                            ((st.downloadedBytes * 100L) / st.totalBytes).coerceIn(0L, 100L)
+                        } else 0L
+                        "Descargando actualización… $pct %"
+                    }
+                    is UpdateState.ReadyToInstall -> "Descarga lista. Pulsa Instalar y confirma en Android."
+                    is UpdateState.NeedsPermission -> "Permite instalar apps desconocidas para Chanta IPTV y vuelve aquí."
+                    is UpdateState.Failed -> st.message
+                }
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (st is UpdateState.Failed) Lumo.Warn else Lumo.TextSecondary
+                )
+                if (st is UpdateState.Available && st.release.notes.isNotBlank()) {
+                    Text(
+                        st.release.notes.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Lumo.TextMuted,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                // Un solo botón de acción persistente: cambia etiqueta y comportamiento según el
+                // estado, así el foco del control nunca desaparece durante Checking/Downloading.
+                val primaryLabel: String
+                val primaryAction: () -> Unit
+                when (st) {
+                    is UpdateState.Checking -> { primaryLabel = "Buscando…"; primaryAction = { updates.check(manual = true) } }
+                    is UpdateState.Downloading -> { primaryLabel = "Descargando…"; primaryAction = {} }
+                    is UpdateState.Available -> { primaryLabel = "Actualizar a ${st.release.versionName}"; primaryAction = { updates.startUpdate() } }
+                    is UpdateState.ReadyToInstall -> { primaryLabel = "Instalar"; primaryAction = { updates.startUpdate() } }
+                    is UpdateState.NeedsPermission -> { primaryLabel = "Permiso / Instalar"; primaryAction = { updates.startUpdate() } }
+                    is UpdateState.Failed -> if (st.release != null) {
+                        primaryLabel = "Reintentar descarga"; primaryAction = { updates.startUpdate() }
+                    } else {
+                        primaryLabel = "Buscar actualización"; primaryAction = { updates.check(manual = true) }
+                    }
+                    else -> { primaryLabel = "Buscar actualización"; primaryAction = { updates.check(manual = true) } }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TvButton(
+                        primaryLabel,
+                        primaryAction,
+                        icon = Icons.Rounded.Refresh,
+                        primary = true
+                    )
+                    val updateRelease = when (st) {
+                        is UpdateState.Available -> st.release
+                        is UpdateState.Failed -> st.release
+                        is UpdateState.ReadyToInstall -> st.release
+                        else -> null
+                    }
+                    if (updateRelease != null) {
+                        TvButton(
+                            "Buscar actualización",
+                            { updates.check(manual = true) },
+                            icon = Icons.Rounded.Refresh,
+                            primary = false
+                        )
+                    }
                 }
             }
         }
@@ -209,17 +552,18 @@ fun SettingsScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("Acerca de Lumo TV", style = MaterialTheme.typography.titleMedium)
+                Text("Acerca de Chanta IPTV", style = MaterialTheme.typography.titleMedium)
                 Text("Cliente IPTV para Android TV / Google TV · versión $CURRENT_VERSION", style = MaterialTheme.typography.bodyMedium)
                 Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (Media3): HLS / TS / MP4 · Solo streaming directo HTTP/HTTPS, sin P2P", style = MaterialTheme.typography.bodySmall)
-                Text("Lumo TV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
+                Text("Chanta IPTV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
                 Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
                 TvButton(
                     "Ver novedades",
-                    { showWhatsNew = true },
+                    { whatsNewSeen = true; showWhatsNew = true },
                     icon = Icons.Rounded.Info,
                     primary = false,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 8.dp),
+                    focusRequester = whatsNewFocus
                 )
                 if (crashText != null) {
                     Column(
@@ -257,6 +601,84 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun BackgroundChip(
+    style: BackgroundStyle,
+    active: Boolean,
+    hasImage: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(12.dp)
+    // "Mi imagen" sin imagen elegida: se muestra como acción pendiente ("+ Elegir imagen…")
+    // con borde discontinuo para que se intuya que OK abre el selector.
+    val needsImage = style == BackgroundStyle.IMAGEN && !hasImage
+    FocusableSurface(
+        onClick = onClick,
+        shape = shape,
+        focusedScale = 1.06f,
+        background = if (active) Lumo.AccentSoft else Lumo.SurfaceHigh,
+        focusedBackground = if (active) Lumo.AccentSoft else Lumo.SurfaceSoft,
+        borderColor = Lumo.Accent
+    ) { focused ->
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (needsImage) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = if (focused) Lumo.Accent else Lumo.TextSecondary,
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()),
+                                style = Stroke(
+                                    width = 1.5.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                                )
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = if (focused) Lumo.Accent else Lumo.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(backgroundSwatch(style, hasImage))
+                )
+            }
+            Text(
+                if (needsImage) "Elegir imagen…" else style.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active || needsImage || focused) Lumo.Accent else Lumo.TextSecondary,
+                maxLines = 1
+            )
+            if (active) {
+                Text("✓", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent)
+            }
+        }
+    }
+}
+
+private fun backgroundSwatch(style: BackgroundStyle, hasImage: Boolean): Brush = when (style) {
+    BackgroundStyle.PLANO -> androidx.compose.ui.graphics.SolidColor(Lumo.Bg)
+    BackgroundStyle.AURORA -> Brush.linearGradient(listOf(Lumo.Accent.copy(alpha = 0.9f), Lumo.Glow.copy(alpha = 0.85f)))
+    BackgroundStyle.TEXTURA -> Brush.linearGradient(listOf(Lumo.BgTop, Lumo.Accent.copy(alpha = 0.8f)))
+    BackgroundStyle.ONDAS -> Brush.verticalGradient(listOf(Lumo.Accent.copy(alpha = 0.8f), Lumo.Bg, Lumo.Glow.copy(alpha = 0.8f)))
+    BackgroundStyle.IMAGEN ->
+        if (hasImage) Brush.linearGradient(listOf(Lumo.Glow, Lumo.Accent))
+        else Brush.linearGradient(listOf(Lumo.SurfaceHigh, Lumo.SurfaceSoft))
 }
 
 @Composable
@@ -304,6 +726,7 @@ private fun PaletteChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourceRow(
     source: PlaylistSource,
@@ -371,7 +794,10 @@ private fun SourceRow(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             if (!isActive) SmallButton("Activar", Icons.Rounded.Refresh, onActivate, primary = true, focusRequester = focusRequester)
             if (isActive) SmallButton("Actualizar", Icons.Rounded.Refresh, onRefresh, primary = true, focusRequester = focusRequester)
             SmallButton(if (source.epgUrl.isBlank()) "Agregar EPG" else "Editar EPG", null, onEpg)
@@ -395,7 +821,7 @@ private fun SmallButton(
         shape = RoundedCornerShape(10.dp),
         focusedScale = 1.05f,
         background = if (primary) Lumo.Accent else Lumo.SurfaceSoft,
-        focusedBackground = if (primary) Lumo.Accent else if (danger) Color(0x33FF5C7A) else Lumo.SurfaceSoft,
+        focusedBackground = if (primary) Lumo.Accent else if (danger) Lumo.Danger.copy(alpha = 0.13f) else Lumo.SurfaceSoft,
         borderColor = if (danger) Lumo.Danger else Lumo.Accent
     ) { focused ->
         Row(

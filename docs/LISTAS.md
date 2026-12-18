@@ -1,4 +1,4 @@
-# Listas recomendadas para Lumo TV
+# Listas recomendadas para Chanta IPTV
 
 Listas públicas y gratuitas (fuentes abiertas: iptv-org y Free-TV) probadas al 18-12-2026.
 Copia la URL y pégala en **Lista M3U** dentro de la app.
@@ -17,7 +17,7 @@ Copia la URL y pégala en **Lista M3U** dentro de la app.
 
 ## Cómo cargarlas
 
-1. **Lumo TV -> Lista M3U** -> nombre (ej. `iptv-org Chile`) -> pegar la URL.
+1. **Chanta IPTV -> Lista M3U** -> nombre (ej. `iptv-org Chile`) -> pegar la URL.
 2. Si es incómodo escribir con el control, en el teclado de pantalla aparece `http://IP_DEL_TV:8787`:
    ábrelo desde el celular en la misma Wi-Fi, pega la URL, **Enviar a la TV** y luego **Cargar**.
 3. Espera **Cargando lista...** y entra a **TV en vivo -> Chile** (o la categoría que quieras) -> OK.

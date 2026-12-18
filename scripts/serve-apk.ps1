@@ -1,4 +1,4 @@
-# Sirve los APK de Lumo TV por HTTP en la LAN (sin admin) para descargarlos con "Downloader by AFTVnews" en la TV.
+# Sirve los APK de Chanta IPTV por HTTP en la LAN (sin admin) para descargarlos con "Downloader by AFTVnews" en la TV.
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $apks = [ordered]@{
@@ -39,7 +39,7 @@ try { $listener.Start() } catch {
     exit 1
 }
 Write-Host ""
-Write-Host " Lumo TV - APK disponible en tu red local" -ForegroundColor Green
+Write-Host " Chanta IPTV - APK disponible en tu red local" -ForegroundColor Green
 Write-Host " -------------------------------------------------------------------------"
 Write-Host " 1) En la TV abre Downloader by AFTVnews y escribe UNA de estas URLs:" -ForegroundColor White
 if ($ips.Count -gt 0) {
@@ -88,7 +88,7 @@ try {
                 Write-Host "[$(Get-Date -Format HH:mm:ss)] Enviado $path ($([math]::Round($bytes.Length/1MB,2)) MB) a $remote" -ForegroundColor Green
             } else {
                 $links = ($available | ForEach-Object { "<li><a href='/$_'>$_</a></li>" }) -join ""
-                $html = [System.Text.Encoding]::UTF8.GetBytes("<!doctype html><html><head><meta charset='utf-8'><title>Lumo TV</title></head><body style='font-family:sans-serif;background:#0A0C13;color:#F4F7FF;padding:24px'><h2 style='color:#26E6C3'>Lumo TV</h2><ul>$links</ul></body></html>")
+                $html = [System.Text.Encoding]::UTF8.GetBytes("<!doctype html><html><head><meta charset='utf-8'><title>Chanta IPTV</title></head><body style='font-family:sans-serif;background:#0A0C13;color:#F4F7FF;padding:24px'><h2 style='color:#26E6C3'>Chanta IPTV</h2><ul>$links</ul></body></html>")
                 Send-Response $stream 200 "OK" "text/html; charset=utf-8" $html ""
             }
         } catch {

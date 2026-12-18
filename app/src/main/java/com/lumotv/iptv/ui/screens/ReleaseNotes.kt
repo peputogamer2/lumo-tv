@@ -1,7 +1,7 @@
 package com.lumotv.iptv.ui.screens
 
-/** Versión actual de Lumo TV. Debe coincidir con versionName de app/build.gradle.kts. */
-const val CURRENT_VERSION = "1.2.1"
+/** Versión actual de Chanta IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
+const val CURRENT_VERSION = "1.3.0"
 
 /** Novedades de una versión. */
 data class ReleaseNote(
@@ -11,11 +11,29 @@ data class ReleaseNote(
 )
 
 /**
- * Historial de novedades de Lumo TV, de la versión más nueva a la más antigua.
+ * Historial de novedades de Chanta IPTV (antes Lumo TV), de la versión más nueva a la más antigua.
  * Se muestra en la pantalla de bienvenida tras cada actualización y desde Ajustes → Ver novedades.
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
+        ReleaseNote(
+            version = "1.3.0",
+            title = "Chanta IPTV: nuevo nombre, fondos a tu color y más control",
+            items = listOf(
+                "La app ahora se llama Chanta IPTV, con un nuevo logo de lonco mapuche en el ícono y el banner. Tus listas, favoritos y progreso se conservan.",
+                "Actualizaciones desde la app: revisa GitHub al abrirse (o al pulsar Buscar actualización en Ajustes), te avisa en Inicio y en Ajustes → Actualizaciones, descarga el APK y abre el instalador de Android. Puedes desactivar las actualizaciones automáticas.",
+                "La interfaz recuerda la categoría, sección, filtro Favoritos, scroll y foco donde estabas al volver del reproductor, del detalle de serie, de la búsqueda o de otra sección.",
+                "Favoritos como acceso rápido: pestañas Todos / Canales / Películas / Series, fila de Favoritos en Inicio, botón de favorito en el detalle de serie y filtro ♥ Favoritos en Películas y Series.",
+                "Ahora puedes fijar secciones y categorías en favoritos con el botón de corazón y entrar directo a ellas desde Favoritos.",
+                "Nueva sección Carpetas: crea todas las carpetas que quieras y guarda los canales, películas y series que más te gusten para tenerlos cuando quieras. Cada carpeta se suma sola a tus secciones, se puede marcar en favoritos y tiene su propia búsqueda. Si marcas «Incluir carpetas en el buscador global» en Carpetas, el buscador también encuentra lo que guardaste.",
+                "Zapping con ◀ ▶ limitado a la sección donde estás (TV en vivo, favoritos, búsqueda o Inicio).",
+                "Búsqueda más fácil: la tecla Menú ☰ o Buscar del control abre el buscador. En Inicio, Atrás una vez abre el buscador y dos veces seguidas pregunta si quieres salir; en otras secciones Atrás vuelve a Inicio.",
+                "Reproductor: cambia la pista de audio y activa subtítulos si el contenido los trae (panel «Pistas y proporción» con el control), y elige entre Ajustar, Rellenar, Zoom, 16:9 y 4:3. En películas y episodios los controles incluyen Pausar/Reanudar, Retroceder 10 s y Adelantar 10 s, además de ◀ ▶ y la tecla de pausa del mando. Si mantienes apretado ◀ ▶ (o ⏪/⏩), el salto se acumula y avanza o retrocede cada vez más rápido; al soltar se detiene.",
+                "Sinopsis: si tu lista trae la sinopsis de películas o series, pulsa el botón Sinopsis en el detalle, en Películas/Series o en el reproductor.",
+                "Color y fondos: el color de tus botones tiñe toda la interfaz; elige fondos Plano, Aurora, Textura mapuche u Ondas (cambian de color junto con los botones) o pon tu propia imagen de fondo.",
+                "Más contraste en los textos y foco correcto en estados vacíos y errores."
+            )
+        ),
         ReleaseNote(
             version = "1.2.1",
             title = "Más estable con cuentas grandes",

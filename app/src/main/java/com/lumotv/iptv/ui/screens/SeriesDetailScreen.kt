@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
@@ -42,53 +48,106 @@ import androidx.compose.ui.unit.dp
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.PlaybackProgress
+import com.lumotv.iptv.ui.SeriesDetailUiState
 import com.lumotv.iptv.ui.components.CategoryChip
+import com.lumotv.iptv.ui.components.EmptyState
 import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.InfoPill
 import com.lumotv.iptv.ui.components.LumoProgressBar
 import com.lumotv.iptv.ui.components.RemoteImage
 import com.lumotv.iptv.ui.components.Spinner
+import com.lumotv.iptv.ui.components.SynopsisOverlay
 import com.lumotv.iptv.ui.components.TvButton
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SeriesDetailScreen(
     series: Channel,
     repo: CatalogRepository,
     progress: Map<String, PlaybackProgress> = emptyMap(),
-    onPlay: (Channel, List<Channel>, Int) -> Unit
+    onPlay: (Channel, List<Channel>, Int) -> Unit,
+    favorites: Set<String> = emptySet(),
+    onToggleFavorite: (String) -> Unit = {},
+    onAddToFolder: (Channel) -> Unit = {},
+    uiState: SeriesDetailUiState = remember { SeriesDetailUiState() }
 ) {
-    var episodes by remember(series.id) { mutableStateOf<List<Channel>?>(null) }
-    var error by remember(series.id) { mutableStateOf<String?>(null) }
+    val ui = uiState
     var reload by remember(series.id) { mutableStateOf(0) }
-    var season by remember(series.id) { mutableStateOf<Int?>(null) }
-    val firstSeasonChip = remember { FocusRequester() }
+    var showSynopsis by remember(series.id) { mutableStateOf(false) }
+    val selectedSeasonFocus = remember { FocusRequester() }
     val firstEp = remember { FocusRequester() }
+    val restoredEpFocus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
+    val emptyEpFocus = remember { FocusRequester() }
+    val synopsisFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    val restoredEpIndex = remember { ui.episodeListState.firstVisibleItemIndex }
 
+    // Solo pide episodios al repo si aún no están cargados para esta serie; al volver del
+    // reproductor se reutilizan los episodios y la temporada guardados en el holder de UI.
     LaunchedEffect(series.id, reload) {
-        episodes = null
-        error = null
+        if (ui.episodes != null && reload == 0) return@LaunchedEffect
+        ui.error = null
+        if (reload > 0) ui.episodes = null
         runCatching { repo.seriesEpisodes(series) }
             .onSuccess { list ->
-                episodes = list
-                season = null
+                ui.episodes = list
+                val available = list.map { it.season }.distinct()
+                if (ui.season != null && ui.season !in available) ui.season = null
             }
-            .onFailure { error = it.message?.take(120) ?: "No se pudieron cargar los episodios" }
+            .onFailure { ui.error = it.message?.take(120) ?: "No se pudieron cargar los episodios" }
     }
 
+    val episodes = ui.episodes
+    val error = ui.error
+    val season = ui.season
     val seasons = remember(episodes) { episodes.orEmpty().map { it.season }.distinct().sorted() }
     val filtered = remember(episodes, season) {
         episodes.orEmpty().filter { season == null || it.season == season }
     }
 
+    // Foco inicial al entrar o volver: en la temporada seleccionada si hay varias, en el
+    // episodio restaurado/primero, o en la acción de "sin episodios". Nunca queda sin foco.
     LaunchedEffect(episodes, seasons.size) {
-        if (!episodes.isNullOrEmpty()) {
-            delay(180)
-            runCatching { (if (seasons.size > 1 && season == null) firstSeasonChip else firstEp).requestFocus() }
+        when {
+            episodes == null -> Unit
+            episodes.isEmpty() -> {
+                delay(170)
+                runCatching { emptyEpFocus.requestFocus() }
+            }
+            else -> {
+                delay(180)
+                val target = when {
+                    seasons.size > 1 -> selectedSeasonFocus
+                    restoredEpIndex == 0 -> firstEp
+                    else -> restoredEpFocus
+                }
+                runCatching { target.requestFocus() }.onFailure {
+                    val epTarget = if (restoredEpIndex == 0) firstEp else restoredEpFocus
+                    runCatching { epTarget.requestFocus() }
+                        .onFailure { runCatching { firstEp.requestFocus() } }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(error) {
+        if (error != null) {
+            delay(170)
+            runCatching { retryFocus.requestFocus() }
+        }
+    }
+
+    fun selectSeason(next: Int?) {
+        ui.season = next
+        scope.launch {
+            runCatching { ui.episodeListState.scrollToItem(0) }
+            delay(130)
+            runCatching { firstEp.requestFocus() }
         }
     }
 
@@ -115,7 +174,7 @@ fun SeriesDetailScreen(
         Column(Modifier.weight(1f).fillMaxSize()) {
             Text(series.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Text(series.displayGroup, style = MaterialTheme.typography.bodySmall, color = Lumo.Accent)
+            Text(series.displayGroup, style = MaterialTheme.typography.bodySmall, color = Lumo.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (series.plot.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -126,7 +185,37 @@ fun SeriesDetailScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            val isFavorite = series.id in favorites
+            // FlowRow: si el ancho no alcanza (p. ej. 960x540 o fuente grande), los botones bajan
+            // a otra fila sin desbordar. Ninguno de estos botones pide el foco inicial.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TvButton(
+                    text = if (isFavorite) "En favoritos ✓" else "Añadir a favoritos",
+                    onClick = { onToggleFavorite(series.id) },
+                    icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    primary = false
+                )
+                TvButton(
+                    text = "Añadir a carpeta",
+                    onClick = { onAddToFolder(series) },
+                    icon = Icons.Rounded.Add,
+                    primary = false
+                )
+                if (series.plot.isNotBlank()) {
+                    TvButton(
+                        text = "Sinopsis",
+                        onClick = { showSynopsis = true },
+                        icon = Icons.Rounded.Info,
+                        primary = false,
+                        focusRequester = synopsisFocus
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             when {
                 error != null -> Column(
                     Modifier.fillMaxSize(),
@@ -138,7 +227,7 @@ fun SeriesDetailScreen(
                     Text("No se pudieron cargar los episodios", style = MaterialTheme.typography.titleMedium)
                     Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Lumo.TextMuted)
                     Spacer(Modifier.height(12.dp))
-                    TvButton("Reintentar", { reload++ }, icon = Icons.Rounded.Refresh)
+                    TvButton("Reintentar", { reload++ }, icon = Icons.Rounded.Refresh, focusRequester = retryFocus)
                 }
                 episodes == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -146,9 +235,15 @@ fun SeriesDetailScreen(
                         Text("Cargando episodios…", style = MaterialTheme.typography.bodyMedium, color = Lumo.TextSecondary)
                     }
                 }
-                episodes.isNullOrEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Esta serie no tiene episodios disponibles.", style = MaterialTheme.typography.bodyMedium)
-                }
+                episodes.isNullOrEmpty() -> EmptyState(
+                    icon = LumoIcons.Series,
+                    title = "Sin episodios",
+                    message = "Esta serie no tiene episodios disponibles.",
+                    actionLabel = "Reintentar",
+                    onAction = { reload++ },
+                    actionFocusRequester = emptyEpFocus,
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
                 else -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -159,32 +254,32 @@ fun SeriesDetailScreen(
                     }
                     if (seasons.size > 1) {
                         Spacer(Modifier.height(6.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                        LazyRow(
+                            state = ui.seasonListState,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 6.dp)
+                        ) {
                             item(key = "all") {
                                 CategoryChip(
                                     label = "Todas",
                                     selected = season == null,
-                                    onClick = {
-                                        season = null
-                                        scope.launch { delay(130); runCatching { firstEp.requestFocus() } }
-                                    },
-                                    focusRequester = if (season == null) firstSeasonChip else null
+                                    onClick = { selectSeason(null) },
+                                    focusRequester = if (season == null) selectedSeasonFocus else null
                                 )
                             }
                             items(seasons, key = { it }) { s ->
                                 CategoryChip(
                                     label = "Temporada $s",
                                     selected = season == s,
-                                    onClick = {
-                                        season = s
-                                        scope.launch { delay(130); runCatching { firstEp.requestFocus() } }
-                                    }
+                                    onClick = { selectSeason(s) },
+                                    focusRequester = if (season == s) selectedSeasonFocus else null
                                 )
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(
+                        state = ui.episodeListState,
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 24.dp)
@@ -193,7 +288,11 @@ fun SeriesDetailScreen(
                             EpisodeRow(
                                 ep = ep,
                                 onClick = { onPlay(ep, filtered, index) },
-                                focusRequester = if (index == 0) firstEp else null,
+                                focusRequester = when {
+                                    index == 0 -> firstEp
+                                    index == restoredEpIndex -> restoredEpFocus
+                                    else -> null
+                                },
                                 progress = progress[ep.id]?.fraction?.takeIf { it >= 0.02f && it <= 0.98f }
                             )
                         }
@@ -201,6 +300,22 @@ fun SeriesDetailScreen(
                 }
             }
         }
+    }
+
+    if (showSynopsis) {
+        SynopsisOverlay(
+            title = series.name,
+            plot = series.plot,
+            year = series.year,
+            rating = series.rating,
+            onClose = {
+                showSynopsis = false
+                scope.launch {
+                    delay(90)
+                    runCatching { synopsisFocus.requestFocus() }
+                }
+            }
+        )
     }
 }
 

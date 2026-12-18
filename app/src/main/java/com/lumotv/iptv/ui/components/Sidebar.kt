@@ -1,6 +1,8 @@
 package com.lumotv.iptv.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,25 +59,28 @@ fun Sidebar(
     modifier: Modifier = Modifier
 ) {
     val section = current.navSection()
-    val entries = listOf(
-        SidebarEntry("Inicio", Icons.Rounded.Home, section == Route.Home.navSection()) { onNavigate(Route.Home) },
-        SidebarEntry("TV en vivo", LumoIcons.LiveTv, section == Route.Live.navSection()) { onNavigate(Route.Live) },
-        SidebarEntry("Películas", LumoIcons.Movie, section == Route.Movies.navSection()) { onNavigate(Route.Movies) },
-        SidebarEntry("Series", LumoIcons.Series, section == Route.Series.navSection()) { onNavigate(Route.Series) },
-        SidebarEntry("Buscar", Icons.Rounded.Search, current is Route.Search) { onSearch() },
-        SidebarEntry("Favoritos", Icons.Rounded.Favorite, section == Route.Favorites.navSection()) { onNavigate(Route.Favorites) },
-        SidebarEntry("Cuentas", Icons.Rounded.Person, section == Route.Accounts.navSection()) { onNavigate(Route.Accounts) },
-        SidebarEntry("Ajustes", Icons.Rounded.Settings, section == Route.Settings.navSection()) { onNavigate(Route.Settings) }
-    )
+    val entries = remember(section, current) {
+        listOf(
+            SidebarEntry("Inicio", Icons.Rounded.Home, section == Route.Home.navSection()) { onNavigate(Route.Home) },
+            SidebarEntry("TV en vivo", LumoIcons.LiveTv, section == Route.Live.navSection()) { onNavigate(Route.Live) },
+            SidebarEntry("Películas", LumoIcons.Movie, section == Route.Movies.navSection()) { onNavigate(Route.Movies) },
+            SidebarEntry("Series", LumoIcons.Series, section == Route.Series.navSection()) { onNavigate(Route.Series) },
+            SidebarEntry("Carpetas", FolderGlyph, section == Route.Folders.navSection()) { onNavigate(Route.Folders) },
+            SidebarEntry("Buscar", Icons.Rounded.Search, current is Route.Search) { onSearch() },
+            SidebarEntry("Favoritos", Icons.Rounded.Favorite, section == Route.Favorites.navSection()) { onNavigate(Route.Favorites) },
+            SidebarEntry("Cuentas", Icons.Rounded.Person, section == Route.Accounts.navSection()) { onNavigate(Route.Accounts) },
+            SidebarEntry("Ajustes", Icons.Rounded.Settings, section == Route.Settings.navSection()) { onNavigate(Route.Settings) }
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxHeight()
             .width(Dimens.SidebarWidth)
-            .background(Color(0x660A0C13))
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .background(Lumo.Bg.copy(alpha = 0.86f))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -82,44 +88,52 @@ fun Sidebar(
                 modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Brush.linearGradient(listOf(Lumo.Accent, Lumo.AccentDeep))),
                 contentAlignment = Alignment.Center
             ) {
-                Text("L", style = MaterialTheme.typography.titleLarge, color = Lumo.OnAccent)
+                Text("C", style = MaterialTheme.typography.titleLarge, color = Lumo.OnAccent)
             }
             Column {
-                Text("LUMO", style = MaterialTheme.typography.titleLarge, letterSpacing = 2.sp)
+                Text("CHANTA", style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 Text("IPTV", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent, letterSpacing = 3.sp)
             }
         }
-        entries.forEach { entry ->
-            FocusableSurface(
-                onClick = entry.onClick,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-                shape = RoundedCornerShape(11.dp),
-                focusedScale = 1.03f,
-                background = if (entry.selected) Lumo.AccentSoft else Color.Transparent,
-                focusedBackground = if (entry.selected) Lumo.AccentSoft else Lumo.SurfaceHigh,
-                borderColor = Lumo.Accent
-            ) { focused ->
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
-                ) {
-                    Icon(
-                        imageVector = entry.icon,
-                        contentDescription = null,
-                        tint = if (entry.selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = entry.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (entry.selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
-                        maxLines = 1
-                    )
+        // Solo la lista de entradas hace scroll (fuente grande); el pie queda siempre visible.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            entries.forEach { entry ->
+                FocusableSurface(
+                    onClick = entry.onClick,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 0.5.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    focusedScale = 1.03f,
+                    background = if (entry.selected) Lumo.AccentSoft else Color.Transparent,
+                    focusedBackground = if (entry.selected) Lumo.AccentSoft else Lumo.SurfaceHigh,
+                    borderColor = Lumo.Accent
+                ) { focused ->
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    ) {
+                        Icon(
+                            imageVector = entry.icon,
+                            contentDescription = null,
+                            tint = if (entry.selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Text(
+                            text = entry.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (entry.selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(6.dp))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (loading) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,6 +153,13 @@ fun Sidebar(
                     Text("$liveCount canales en vivo", style = MaterialTheme.typography.labelSmall, color = Lumo.TextMuted)
                 }
             }
+            Text(
+                "Menú: buscar",
+                style = MaterialTheme.typography.labelSmall,
+                color = Lumo.TextMuted,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
