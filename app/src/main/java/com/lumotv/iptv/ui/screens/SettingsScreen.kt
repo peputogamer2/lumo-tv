@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -247,8 +248,8 @@ fun SettingsScreen(
         item(key = "phone_portal") {
             // Portal del celular: muestra el QR para dejar el teléfono conectado; cuando la TV
             // pida un texto (URL, usuario, contraseña…) aparece solo en la página del celular.
-            var portalUrl by remember { mutableStateOf<String?>(null) }
-            var portalFailed by remember { mutableStateOf(false) }
+            var portalUrl by rememberSaveable { mutableStateOf<String?>(null) }
+            var portalFailed by rememberSaveable { mutableStateOf(false) }
             Column(
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

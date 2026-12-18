@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,22 +79,28 @@ fun TextInputScreen(
     val doneFocus = remember { FocusRequester() }
     var portalUrl by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val currentOnDone by rememberUpdatedState(onDone)
 
     // El portal es compartido y sigue encendido entre campos: el celular ve cada nuevo pedido
     // (servidor → usuario → contraseña) sin recargar. Lo que llega del celular se confirma solo.
     DisposableEffect(request) {
         var delivered = false
+        var disposed = false
+        // Se captura el onDone de ESTE pedido: si la TV ya pasó al siguiente campo, lo que llegue
+        // tarde del celular no debe terminar, por ejemplo, en el campo de contraseña.
+        val done = onDone
         portalUrl = WebPortal.prompt(request.title, request.hint) { received ->
             mainHandler.post {
-                if (!delivered) {
+                if (!delivered && !disposed) {
                     delivered = true
                     text = received
-                    currentOnDone(received)
+                    done(received)
                 }
             }
         }
-        onDispose { WebPortal.idle() }
+        onDispose {
+            disposed = true
+            WebPortal.idle()
+        }
     }
 
     LaunchedEffect(Unit) {

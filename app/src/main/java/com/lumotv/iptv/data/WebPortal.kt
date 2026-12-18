@@ -31,7 +31,7 @@ object WebPortal {
     private const val IDLE_STOP_MS = 5 * 60 * 1000L
 
     private val lock = Any()
-    private var server: ServerSocket? = null
+    @Volatile private var server: ServerSocket? = null
     private var stopTimer: Timer? = null
 
     // Estado del pedido actual (protegido por lock).
@@ -149,6 +149,8 @@ object WebPortal {
             }
             method == "GET" && path.startsWith("/state") -> {
                 val json = synchronized(lock) {
+                    // Un celular conectado mantiene vivo el portal aunque la TV no pida nada.
+                    if (!active) scheduleStop()
                     """{"seq":$seq,"active":$active,"title":"${title.json()}","hint":"${hint.json()}"}"""
                 }
                 respond(output, json, "application/json; charset=utf-8")
@@ -277,6 +279,7 @@ object WebPortal {
             .then(function(r){return r.json()}).then(function(r){
               msg.className=r.ok?'ok':'ok err';
               msg.textContent=r.ok?'Listo ✅ Enviado a la TV.':'La TV ya no pedía ese dato. Revisa la pantalla.';
+              setTimeout(function(){ b.disabled=false; },3000);
             }).catch(function(){ msg.className='ok err'; msg.textContent='No se pudo enviar. Intenta de nuevo.'; b.disabled=false; })
             .finally(function(){ busy=false; });
         });

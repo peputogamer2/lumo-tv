@@ -663,8 +663,8 @@ fun PlayerScreen(
                             // ▼ canal siguiente (hacia los últimos). No abre los controles,
                             // así se puede seguir apretando sin cerrar nada.
                             Key.DirectionUp, Key.ChannelUp -> {
-                                if (isLive) {
-                                    if (queue.size > 1) zap(-1)
+                                if (isLive && queue.size > 1) {
+                                    zap(-1)
                                 } else {
                                     overlayStamp += 1
                                     overlay = Overlay.INFO
@@ -672,8 +672,8 @@ fun PlayerScreen(
                                 handled = true
                             }
                             Key.DirectionDown, Key.ChannelDown -> {
-                                if (isLive) {
-                                    if (queue.size > 1) zap(1)
+                                if (isLive && queue.size > 1) {
+                                    zap(1)
                                 } else {
                                     overlayStamp += 1
                                     overlay = Overlay.INFO
