@@ -133,9 +133,25 @@ private fun resizeLabel(mode: Int): String = when (mode) {
     else -> "Ajustar"
 }
 
+/** Mapea las teclas de dígitos (fila superior y teclado numérico) a su carácter '0'..'9'. */
+private fun digitForKey(key: Key): Char? = when (key) {
+    Key.Zero, Key.NumPad0 -> '0'
+    Key.One, Key.NumPad1 -> '1'
+    Key.Two, Key.NumPad2 -> '2'
+    Key.Three, Key.NumPad3 -> '3'
+    Key.Four, Key.NumPad4 -> '4'
+    Key.Five, Key.NumPad5 -> '5'
+    Key.Six, Key.NumPad6 -> '6'
+    Key.Seven, Key.NumPad7 -> '7'
+    Key.Eight, Key.NumPad8 -> '8'
+    Key.Nine, Key.NumPad9 -> '9'
+    else -> null
+}
+
 /**
  * Pantalla completa de reproducción (ExoPlayer / Media3).
- *  - En vivo: ◀ ▶ cambia de canal (zapping), OK abre la lista de canales, ▲▼ abre controles.
+ *  - En vivo: ◀ ▶ cambia de canal (zapping), 0-9 zap directo (OK confirma), ⏮ canal anterior,
+ *    OK abre la lista de canales, ▲▼ abre controles.
  *  - VOD: ◀ ▶ retrocede/avanza 10 s, ▲▼/OK muestra controles.
  *  - Si falla el formato (p. ej. .m3u8) reintenta y prueba la variante (.ts) automáticamente.
  */
@@ -167,6 +183,10 @@ fun PlayerScreen(
     var errorMessage by remember(route) { mutableStateOf<String?>(null) }
     var overlay by remember(route) { mutableStateOf(if (initialChannel.kind == MediaKind.LIVE) Overlay.INFO else Overlay.NONE) }
     var overlayStamp by remember(route) { mutableStateOf(0) }
+    var prevIndex by remember(route) { mutableStateOf<Int?>(null) }
+    var numBuffer by remember(route) { mutableStateOf("") }
+    var numStamp by remember(route) { mutableStateOf(0) }
+    var numHint by remember(route) { mutableStateOf<String?>(null) }
     var resizeMode by remember { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
 
     val rootFocus = remember { FocusRequester() }
@@ -256,11 +276,14 @@ fun PlayerScreen(
     }
 
     fun tune(newIndex: Int, newChannel: Channel) {
+        if (newChannel.id != channel.id && index in queue.indices) prevIndex = index
         index = newIndex
         channel = newChannel
         autoRetries = 0
         altFormat = false
         prepareKey += 1
+        numBuffer = ""
+        numHint = null
     }
 
     fun zap(dir: Int) {
@@ -269,6 +292,30 @@ fun PlayerScreen(
         tune(next, queue[next])
         overlayStamp += 1
         overlay = Overlay.INFO
+    }
+
+    fun goPrevious() {
+        val prev = prevIndex ?: return
+        if (prev !in queue.indices) return
+        if (queue[prev].id == channel.id) return
+        tune(prev, queue[prev])
+        overlayStamp += 1
+        overlay = Overlay.INFO
+    }
+
+    fun commitNumber() {
+        val typed = numBuffer
+        numBuffer = ""
+        if (typed.isEmpty()) return
+        val idx = ChannelEntry.resolveIndex(typed, queue.size)
+        if (idx != null) {
+            if (queue[idx].id != channel.id) tune(idx, queue[idx])
+            overlayStamp += 1
+            overlay = Overlay.INFO
+            numHint = null
+        } else {
+            numHint = "No existe el canal $typed (1–${queue.size})"
+        }
     }
 
     fun selectFromList(newIndex: Int) {
@@ -292,68 +339,108 @@ fun PlayerScreen(
     val onKey: (KeyEvent) -> Boolean = { ev ->
         var handled = false
         if (ev.type == KeyEventType.KeyDown) {
+            val digit = if (isLive) digitForKey(ev.key) else null
             when (overlay) {
-                Overlay.NONE -> when (ev.key) {
-                    Key.Back, Key.Escape -> {
-                        onExit()
+                Overlay.NONE -> {
+                    if (digit != null) {
+                        numBuffer = ChannelEntry.append(numBuffer, digit)
+                        numStamp += 1
+                        numHint = null
                         handled = true
-                    }
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
-                        if (isLive) {
-                            overlay = Overlay.CHANNELS
-                        } else {
+                    } else when (ev.key) {
+                        Key.Back, Key.Escape -> {
+                            if (numBuffer.isNotEmpty() || numHint != null) {
+                                numBuffer = ""
+                                numHint = null
+                            } else {
+                                onExit()
+                            }
+                            handled = true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                            if (isLive && numBuffer.isNotEmpty()) {
+                                commitNumber()
+                            } else if (isLive) {
+                                overlay = Overlay.CHANNELS
+                            } else {
+                                overlayStamp += 1
+                                overlay = Overlay.INFO
+                            }
+                            handled = true
+                        }
+                        Key.MediaPrevious -> {
+                            if (isLive) {
+                                goPrevious()
+                                handled = true
+                            }
+                        }
+                        Key.Menu -> {
                             overlayStamp += 1
                             overlay = Overlay.INFO
+                            handled = true
                         }
-                        handled = true
-                    }
-                    Key.Menu -> {
-                        overlayStamp += 1
-                        overlay = Overlay.INFO
-                        handled = true
-                    }
-                    Key.DirectionUp, Key.DirectionDown -> {
-                        overlayStamp += 1
-                        overlay = Overlay.INFO
-                        handled = true
-                    }
-                    Key.DirectionLeft -> {
-                        if (isLive && queue.size > 1) {
-                            zap(-1)
-                        } else if (!isLive) {
-                            seek(-10_000)
+                        Key.DirectionUp, Key.DirectionDown -> {
                             overlayStamp += 1
                             overlay = Overlay.INFO
+                            handled = true
                         }
-                        handled = true
-                    }
-                    Key.DirectionRight -> {
-                        if (isLive && queue.size > 1) {
-                            zap(1)
-                        } else if (!isLive) {
+                        Key.DirectionLeft -> {
+                            if (isLive && queue.size > 1) {
+                                zap(-1)
+                            } else if (!isLive) {
+                                seek(-10_000)
+                                overlayStamp += 1
+                                overlay = Overlay.INFO
+                            }
+                            handled = true
+                        }
+                        Key.DirectionRight -> {
+                            if (isLive && queue.size > 1) {
+                                zap(1)
+                            } else if (!isLive) {
+                                seek(10_000)
+                                overlayStamp += 1
+                                overlay = Overlay.INFO
+                            }
+                            handled = true
+                        }
+                        Key.MediaPlayPause -> {
+                            exo.playWhenReady = !exo.playWhenReady
+                            handled = true
+                        }
+                        Key.MediaFastForward -> {
                             seek(10_000)
-                            overlayStamp += 1
-                            overlay = Overlay.INFO
+                            handled = true
                         }
-                        handled = true
+                        Key.MediaRewind -> {
+                            seek(-10_000)
+                            handled = true
+                        }
+                        else -> Unit
                     }
-                    Key.MediaPlayPause -> {
-                        exo.playWhenReady = !exo.playWhenReady
-                        handled = true
-                    }
-                    Key.MediaFastForward -> {
-                        seek(10_000)
-                        handled = true
-                    }
-                    Key.MediaRewind -> {
-                        seek(-10_000)
-                        handled = true
-                    }
-                    else -> Unit
                 }
                 Overlay.INFO -> {
-                    if (ev.key == Key.Back || ev.key == Key.Escape) {
-                        overlay = Overlay.NONE
+                    if (digit != null) {
+                        numBuffer = ChannelEntry.append(numBuffer, digit)
+                        numStamp += 1
+                        numHint = null
+                        handled = true
+                    } else if (isLive && numBuffer.isNotEmpty() &&
+                        (ev.key == Key.DirectionCenter || ev.key == Key.Enter ||
+                            ev.key == Key.NumPadEnter || ev.key == Key.Spacebar)
+                    ) {
+                        commitNumber()
+                        handled = true
+                    } else if (ev.key == Key.Back || ev.key == Key.Escape) {
+                        if (numBuffer.isNotEmpty() || numHint != null) {
+                            numBuffer = ""
+                            numHint = null
+                        } else {
+                            overlay = Overlay.NONE
+                        }
+                        handled = true
+                    } else if (isLive && ev.key == Key.MediaPrevious) {
+                        goPrevious()
                         handled = true
                     }
                 }
@@ -366,6 +453,18 @@ fun PlayerScreen(
             }
         }
         handled
+    }
+    LaunchedEffect(numBuffer, numStamp) {
+        if (numBuffer.isNotEmpty()) {
+            delay(1600)
+            if (numBuffer.isNotEmpty()) commitNumber()
+        }
+    }
+    LaunchedEffect(numHint) {
+        if (numHint != null) {
+            delay(1800)
+            numHint = null
+        }
     }
     val clock by produceState(clockText()) {
         while (true) {
@@ -549,7 +648,14 @@ fun PlayerScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (isLive) {
-                        OverlayButton("Canales", Icons.Rounded.Menu, focusRequester = infoFirstButton) { overlay = Overlay.CHANNELS }
+                        OverlayButton("Canales", Icons.Rounded.Menu, focusRequester = infoFirstButton) {
+                            numHint = null
+                            overlay = Overlay.CHANNELS
+                        }
+                        val prevIdx = prevIndex
+                        if (prevIdx != null && prevIdx in queue.indices && queue[prevIdx].id != channel.id) {
+                            OverlayButton("Canal anterior", null) { goPrevious() }
+                        }
                     }
                     OverlayButton(
                         "Proporción: ${resizeLabel(resizeMode)}",
@@ -562,7 +668,7 @@ fun PlayerScreen(
                     ) { repo.toggleFavorite(channel.id) }
                 }
                 Text(
-                    if (isLive) "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ cambia de canal, OK abre la lista"
+                    if (isLive) "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ cambia de canal, 0-9 canal directo, OK abre la lista"
                     else "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ ±10 s",
                     style = MaterialTheme.typography.labelSmall,
                     color = Lumo.TextMuted,
@@ -571,6 +677,29 @@ fun PlayerScreen(
                 )
             }
         }
+
+        if (isLive && (numBuffer.isNotEmpty() || numHint != null)) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Lumo.Scrim)
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text("CANAL", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent, letterSpacing = 1.5.sp)
+                if (numBuffer.isNotEmpty()) {
+                    Text(numBuffer, style = MaterialTheme.typography.headlineMedium, color = Lumo.TextPrimary)
+                    Text("de ${queue.size} · OK para ir", style = MaterialTheme.typography.labelSmall, color = Lumo.TextMuted)
+                }
+                numHint?.let { hint ->
+                    Text(hint, style = MaterialTheme.typography.titleMedium, color = Lumo.Danger)
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = overlay == Overlay.CHANNELS && errorMessage == null,
             enter = fadeIn(),

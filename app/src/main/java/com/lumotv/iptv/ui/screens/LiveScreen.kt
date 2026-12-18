@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -90,8 +91,14 @@ private fun LiveContent(
     val groups = remember(live) { live.map { it.displayGroup }.distinct() }
     val counts = remember(live) { live.groupingBy { it.displayGroup }.eachCount() }
     var selected by remember(catalog.sourceId) { mutableStateOf<String?>(null) }
-    val filtered = remember(live, selected) {
-        if (selected == null) live else live.filter { it.displayGroup == selected }
+    var favoritesOnly by remember(catalog.sourceId) { mutableStateOf(false) }
+    val favCount = remember(live, favorites) { live.count { it.id in favorites } }
+    val filtered = remember(live, selected, favoritesOnly, favorites) {
+        when {
+            favoritesOnly -> live.filter { it.id in favorites }
+            selected == null -> live
+            else -> live.filter { it.displayGroup == selected }
+        }
     }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -108,8 +115,10 @@ private fun LiveContent(
         runCatching { firstCat.requestFocus() }
     }
 
-    fun selectCategory(group: String?) {
+    // Cambia la categoría activa (o el filtro de favoritos) y lleva el foco a la primera tarjeta.
+    fun selectCategory(group: String?, onlyFavorites: Boolean = false) {
         selected = group
+        favoritesOnly = onlyFavorites
         scope.launch {
             delay(130)
             runCatching { gridFirst.requestFocus() }
@@ -129,9 +138,18 @@ private fun LiveContent(
                     CatRow(
                         label = "Todos",
                         count = live.size,
-                        selected = selected == null,
+                        selected = !favoritesOnly && selected == null,
                         onClick = { selectCategory(null) },
-                        focusRequester = if (selected == null) firstCat else null
+                        focusRequester = if (!favoritesOnly && selected == null) firstCat else null
+                    )
+                }
+                item(key = "favorites") {
+                    CatRow(
+                        label = "Favoritos",
+                        count = favCount,
+                        selected = favoritesOnly,
+                        onClick = { selectCategory(null, onlyFavorites = true) },
+                        focusRequester = if (favoritesOnly) firstCat else null
                     )
                 }
                 itemsIndexed(groups, key = { _, g -> g }) { _, g ->
@@ -149,7 +167,7 @@ private fun LiveContent(
                 Column(Modifier.weight(1f)) {
                     Text("TV en vivo", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "${filtered.size} canales · ${selected ?: "Todos"}",
+                        "${filtered.size} canales · ${if (favoritesOnly) "Favoritos" else selected ?: "Todos"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Lumo.TextMuted,
                         maxLines = 1,
@@ -163,24 +181,34 @@ private fun LiveContent(
                 StatusBanner(status, onRetry)
             }
             Spacer(Modifier.height(4.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(236.dp),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
-            ) {
-                itemsIndexed(filtered, key = { _, c -> c.id }) { index, ch ->
-                    ChannelCard(
-                        channel = ch,
-                        number = index + 1,
-                        epg = catalog.epg[ch.tvgId],
-                        nowMs = now,
-                        isFavorite = ch.id in favorites,
-                        onClick = { onPlay(ch, filtered, index) },
-                        modifier = Modifier.fillMaxWidth(),
-                        focusRequester = if (index == 0) gridFirst else null
-                    )
+            if (filtered.isEmpty()) {
+                EmptyState(
+                    icon = Icons.Rounded.FavoriteBorder,
+                    title = "Sin favoritos en vivo",
+                    message = "Abre un canal, pulsa OK y elige «Añadir a favoritos» para verlo aquí.",
+                    actionLabel = "Ver todos los canales",
+                    onAction = { selectCategory(null) }
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(236.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
+                ) {
+                    itemsIndexed(filtered, key = { _, c -> c.id }) { index, ch ->
+                        ChannelCard(
+                            channel = ch,
+                            number = index + 1,
+                            epg = catalog.epg[ch.tvgId],
+                            nowMs = now,
+                            isFavorite = ch.id in favorites,
+                            onClick = { onPlay(ch, filtered, index) },
+                            modifier = Modifier.fillMaxWidth(),
+                            focusRequester = if (index == 0) gridFirst else null
+                        )
+                    }
                 }
             }
         }

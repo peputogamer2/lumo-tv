@@ -7,6 +7,6 @@
 - `FocusableSurface` es la base de interacción: `graphicsLayer` escala 1.03–1.07 + borde acento 2 dp + fondo animados (tween 140 ms) + `clickable` (OK/Enter). No usar `Button`/`Card` de Material para focos.
 - Foco inicial por pantalla con `FocusRequester` + `LaunchedEffect { delay(170); runCatching { requestFocus() } }`. Foco al primer ítem de grilla tras cambiar categoría con un `FocusRequester` estable en `index == 0`.
 - `TextInputScreen`: teclado QWERTY + símbolos, muestra la URL del portal web (`WebPortal.lanIp():port`) mientras está abierta; `BackHandler` cancela.
-- Pantallas: `HomeScreen` (onboarding, hero, continuar viendo, filas de películas/series/en vivo), `LiveScreen` (categorías + grilla de canales con EPG), `VodScreen` (chips + grilla de pósters), `SeriesDetailScreen` (temporadas + episodios), `FavoritesScreen`, `SearchScreen`, `SettingsScreen` (listas, alta, EPG, datos, acerca de).
+- Pantallas: `HomeScreen` (onboarding, hero, continuar viendo, filas de películas/series/en vivo), `LiveScreen` (categorías + filtro Favoritos con estado vacío + grilla de canales con EPG), `VodScreen` (chips + grilla de pósters), `SeriesDetailScreen` (temporadas + episodios), `FavoritesScreen`, `SearchScreen`, `SettingsScreen` (listas, alta, EPG, datos, acerca de).
 - Iconos: `Icons.Rounded.*` de `material-icons-core` + `LumoIcons` propio. Evitar `material-icons-extended`.
 - Textos en español, sin jerga técnica innecesaria; siempre indicar en pantalla las teclas del control cuando haga falta.

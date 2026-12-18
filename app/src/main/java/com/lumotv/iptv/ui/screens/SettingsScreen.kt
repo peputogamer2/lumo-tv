@@ -148,7 +148,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text("Acerca de Lumo TV", style = MaterialTheme.typography.titleMedium)
-                Text("Cliente IPTV para Android TV / Google TV · versión 1.0.0", style = MaterialTheme.typography.bodyMedium)
+                Text("Cliente IPTV para Android TV / Google TV · versión 1.1.0", style = MaterialTheme.typography.bodyMedium)
                 Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (HLS / TS / MP4)", style = MaterialTheme.typography.bodySmall)
                 Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
             }

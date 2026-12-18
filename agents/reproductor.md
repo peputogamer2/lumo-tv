@@ -6,11 +6,12 @@
 - Motor: `ExoPlayer` + `DefaultMediaSourceFactory` + `DefaultHttpDataSource.Factory` (User-Agent por canal o `DEFAULT_USER_AGENT`, timeout 15 s, redirecciones cross-protocol, headers del canal excepto User-Agent).
 - Estados: `Overlay.NONE`, `Overlay.INFO`, `Overlay.CHANNELS`. Foco: `Box` full-screen `focusable()` con `rootFocus` cuando no hay overlay; los overlays usan `AnimatedVisibility` y piden foco a su primer botón.
 - Teclas (`onPreviewKeyEvent` en el `Box` raíz, `KeyEventType.KeyDown`):
-  - `NONE` + vivo: `◀ ▶` zapping (modulo de la cola), `OK/Enter/Space` abre `CHANNELS`, `▲ ▼/Menu` abre `INFO`, `Atrás/Escape` sale, `MediaPlayPause/FastForward/Rewind`.
+  - `NONE` + vivo: `◀ ▶` zapping (modulo de la cola), `0-9` entrada numérica directa con OSD arriba al centro (`OK/Enter` confirma; `Atrás` borra lo escrito sin salir), `⏮ (MediaPrevious)` vuelve al último canal visto, `OK/Enter/Space` abre `CHANNELS`, `▲ ▼/Menu` abre `INFO`, `Atrás/Escape` sale, `MediaPlayPause/FastForward/Rewind`.
   - `NONE` + VOD: `◀ ▶` ±10 s, `OK/▲▼` abre `INFO`, `Atrás` sale.
-  - `INFO`: `Atrás` cierra; los botones (Canales, Proporción, Favorito) se manejan con D-pad.
+  - `INFO`: `Atrás` cierra; los botones (Canales, Proporción, Favorito, y "Canal anterior" solo en vivo y si hay un canal previo) se manejan con D-pad; los dígitos + `OK`/`Atrás` funcionan igual cuando hay buffer numérico.
   - `CHANNELS`: `Atrás` cierra; `OK` sintoniza (`tune` + cerrar); la lista es `LazyColumn` con `initialFirstVisibleItemIndex` cerca del canal actual para que `channelListFocus` exista.
 - Auto-ocultar `INFO` a los 7 s (clave `overlayStamp` para reiniciar el temporizador al pulsar).
+- `ChannelEntry` es un helper puro sin Android, testeado en JVM: acumula dígitos (máx. 5), borra con `Atrás` y resuelve el número de orden 1..N dentro de la cola actual. El zap confirma con `OK/Enter` o por timeout de 1.6 s; si el número está fuera de rango muestra el aviso "No existe el canal N" durante 1.8 s.
 - Errores: 1 reintento automático a los 1,5 s; luego fallback `.m3u8 ↔ .ts` solo en vivo; luego panel de error con Reintentar / Siguiente canal / Salir.
 - `INFO` en vivo muestra EPG actual (título, horario, barra de progreso) y siguiente; en VOD muestra posición/duración.
 - Proporción: `AspectRatioFrameLayout.RESIZE_MODE_FIT → FILL → ZOOM → FIT` etiquetados Ajustar / Rellenar / Zoom.

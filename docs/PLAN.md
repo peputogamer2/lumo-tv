@@ -23,6 +23,7 @@ Cliente IPTV para TCL Google TV / Android TV con UI moderna, intuitiva y 100 % m
 | 14 | Build `assembleDebug` + `assembleRelease` (firmado con debug key) + `lintDebug` | QA | Hecho: 10/10 tests, lint 0 errores, APK debug 15 MB / release 2,4 MB |
 | 15 | Scripts `serve-apk.ps1` / `build.ps1` y guía de instalación en TCL | QA | Hecho |
 | 16 | Corregido race de carga inicial, ids únicos para M3U duplicados, `@OptIn(UnstableApi)` de Media3, BOM Compose 2025.12.01 (compatible con AGP 8.13 / compileSdk 36) | QA | Hecho |
+| 17 | Favoritos en TV en vivo (filtro + estado vacío), canal anterior (botón OSD + ⏮) y zap numérico 0-9 (ChannelEntry puro + test JVM) | UI / Reproductor / QA | Hecho: release v1.1.0 |
 
 ## Decisiones clave
 
@@ -32,11 +33,11 @@ Cliente IPTV para TCL Google TV / Android TV con UI moderna, intuitiva y 100 % m
 - **Streams en vivo Xtream**: URL `.m3u8`; si falla, el reproductor alterna automáticamente a `.ts` (y viceversa).
 - **Caché**: `filesDir/catalog_<sourceId>.json` con fingerprint de la fuente; TTL 6 h; refresh manual desde Ajustes.
 - **Navegación**: pila de `Route` en memoria; el reproductor es una ruta (`Route.Player`).
+- **Zap numérico y canal anterior**: el zap usa el número de orden dentro de la cola actual (1..N), confirma con OK/Enter o a los 1.6 s, y el canal anterior alterna con el último sintonizado.
 
 ## Próximos pasos sugeridos
 - Guía EPG por canal en pantalla completa (parrilla horaria).
 - Búsqueda global con paginación incremental / historial de búsquedas.
 - Múltiples vistas simultáneas (multipantalla) y Picture-in-Picture.
-- Atajos numéricos del control para zap directo.
 - Perfil de usuario / control parental y bloqueo de categorías.
 - Release firmado automático (keystore propio).
