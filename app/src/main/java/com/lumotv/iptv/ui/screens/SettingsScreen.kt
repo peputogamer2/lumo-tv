@@ -1,5 +1,6 @@
 package com.lumotv.iptv.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,12 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,9 +37,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lumotv.iptv.CrashLog
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.LoadStatus
@@ -45,11 +49,13 @@ import com.lumotv.iptv.data.model.PlaylistSource
 import com.lumotv.iptv.data.model.SourceType
 import com.lumotv.iptv.data.xtream.XtreamApi
 import com.lumotv.iptv.ui.components.FocusableSurface
+import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.StatusBanner
 import com.lumotv.iptv.ui.components.TvButton
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 import com.lumotv.iptv.ui.theme.LumoPalette
+import com.lumotv.iptv.ui.theme.LumoTheme
 import kotlinx.coroutines.delay
 
 @Composable
@@ -68,11 +74,26 @@ fun SettingsScreen(
 ) {
     val firstFocus = remember { FocusRequester() }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
+    val appContext = LocalContext.current.applicationContext
+    var crashRefresh by remember { mutableStateOf(0) }
+    val crashText = remember(crashRefresh) { CrashLog.formatForUi(appContext) }
     val paletteId by repo.paletteId.collectAsStateWithLifecycle()
     val progress by repo.progress.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) {
-        delay(170)
-        runCatching { firstFocus.requestFocus() }
+    var showWhatsNew by remember { mutableStateOf(false) }
+    LaunchedEffect(showWhatsNew) {
+        if (!showWhatsNew) {
+            delay(170)
+            runCatching { firstFocus.requestFocus() }
+        }
+    }
+    if (showWhatsNew) {
+        BackHandler { showWhatsNew = false }
+        LumoTheme {
+            LumoBackground {
+                WelcomeScreen(version = CURRENT_VERSION, onStart = { showWhatsNew = false })
+            }
+        }
+        return
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -91,13 +112,14 @@ fun SettingsScreen(
         item(key = "lists-title") {
             Text("TUS LISTAS", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted, modifier = Modifier.padding(top = 6.dp))
         }
-        items(sources, key = { it.id }) { s ->
+        itemsIndexed(sources, key = { _, s -> s.id }) { index, s ->
             val isActive = s.id == (activeSourceId ?: sources.firstOrNull()?.id)
             SourceRow(
                 source = s,
                 isActive = isActive,
                 catalog = if (isActive) catalog else null,
                 confirmDelete = confirmDelete == s.id,
+                focusRequester = if (index == 0) firstFocus else null,
                 onActivate = {
                     confirmDelete = null
                     repo.setActiveSource(s.id)
@@ -128,7 +150,7 @@ fun SettingsScreen(
         }
         item(key = "add-buttons") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                TvButton("Lista M3U (URL)", onAddM3u, icon = Icons.Rounded.Add, focusRequester = firstFocus)
+                TvButton("Lista M3U (URL)", onAddM3u, icon = Icons.Rounded.Add, focusRequester = if (sources.isEmpty()) firstFocus else null)
                 TvButton("Xtream Codes", onAddXtream, icon = Icons.Rounded.Add, primary = false)
                 TvButton("Archivo .m3u", onImportFile, icon = Icons.Rounded.Add, primary = false)
             }
@@ -188,10 +210,50 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text("Acerca de Lumo TV", style = MaterialTheme.typography.titleMedium)
-                Text("Cliente IPTV para Android TV / Google TV · versión 1.2.0", style = MaterialTheme.typography.bodyMedium)
+                Text("Cliente IPTV para Android TV / Google TV · versión $CURRENT_VERSION", style = MaterialTheme.typography.bodyMedium)
                 Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (Media3): HLS / TS / MP4 · Solo streaming directo HTTP/HTTPS, sin P2P", style = MaterialTheme.typography.bodySmall)
                 Text("Lumo TV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
                 Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
+                TvButton(
+                    "Ver novedades",
+                    { showWhatsNew = true },
+                    icon = Icons.Rounded.Info,
+                    primary = false,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                if (crashText != null) {
+                    Column(
+                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Último cierre inesperado", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted)
+                        Text(
+                            crashText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lumo.TextSecondary,
+                            maxLines = 9,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        FocusableSurface(
+                            onClick = {
+                                CrashLog.clear(appContext)
+                                crashRefresh++
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            focusedScale = 1.05f,
+                            background = Lumo.SurfaceSoft,
+                            focusedBackground = Lumo.SurfaceSoft,
+                            borderColor = Lumo.Accent
+                        ) { focused ->
+                            Text(
+                                "Borrar aviso",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (focused) Lumo.Accent else Lumo.TextSecondary,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -248,6 +310,7 @@ private fun SourceRow(
     isActive: Boolean,
     catalog: Catalog?,
     confirmDelete: Boolean,
+    focusRequester: FocusRequester? = null,
     onActivate: () -> Unit,
     onRefresh: () -> Unit,
     onEpg: () -> Unit,
@@ -309,8 +372,8 @@ private fun SourceRow(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!isActive) SmallButton("Activar", Icons.Rounded.Refresh, onActivate, primary = true)
-            if (isActive) SmallButton("Actualizar", Icons.Rounded.Refresh, onRefresh, primary = true)
+            if (!isActive) SmallButton("Activar", Icons.Rounded.Refresh, onActivate, primary = true, focusRequester = focusRequester)
+            if (isActive) SmallButton("Actualizar", Icons.Rounded.Refresh, onRefresh, primary = true, focusRequester = focusRequester)
             SmallButton(if (source.epgUrl.isBlank()) "Agregar EPG" else "Editar EPG", null, onEpg)
             SmallButton(if (confirmDelete) "¿Confirmar borrar?" else "Eliminar", Icons.Rounded.Delete, onDelete, danger = confirmDelete)
         }
@@ -323,10 +386,12 @@ private fun SmallButton(
     icon: ImageVector?,
     onClick: () -> Unit,
     primary: Boolean = false,
-    danger: Boolean = false
+    danger: Boolean = false,
+    focusRequester: FocusRequester? = null
 ) {
     FocusableSurface(
         onClick = onClick,
+        focusRequester = focusRequester,
         shape = RoundedCornerShape(10.dp),
         focusedScale = 1.05f,
         background = if (primary) Lumo.Accent else Lumo.SurfaceSoft,

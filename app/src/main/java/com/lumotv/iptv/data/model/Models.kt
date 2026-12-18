@@ -149,15 +149,37 @@ data class EpgNowNext(
     val next: EpgProgram? = null
 )
 
-data class Catalog(
+class Catalog(
     val sourceId: String,
     val channels: List<Channel>,
     val epg: Map<String, EpgNowNext> = emptyMap()
 ) {
-    val live: List<Channel> by lazy { channels.filter { it.kind == MediaKind.LIVE } }
-    val movies: List<Channel> by lazy { channels.filter { it.kind == MediaKind.MOVIE } }
-    val series: List<Channel> by lazy { channels.filter { it.kind == MediaKind.SERIES } }
-    val byId: Map<String, Channel> by lazy { channels.associateBy { it.id } }
+    private class Slices(channels: List<Channel>) {
+        val live: List<Channel> by lazy { channels.filter { it.kind == MediaKind.LIVE } }
+        val movies: List<Channel> by lazy { channels.filter { it.kind == MediaKind.MOVIE } }
+        val series: List<Channel> by lazy { channels.filter { it.kind == MediaKind.SERIES } }
+        val byId: Map<String, Channel> by lazy { channels.associateBy { it.id } }
+    }
+
+    private var sharedSlices: Slices? = null
+
+    private constructor(
+        sourceId: String,
+        channels: List<Channel>,
+        epg: Map<String, EpgNowNext>,
+        slices: Slices
+    ) : this(sourceId, channels, epg) {
+        sharedSlices = slices
+    }
+
+    private val slices: Slices by lazy { sharedSlices ?: Slices(channels) }
+
+    val live: List<Channel> get() = slices.live
+    val movies: List<Channel> get() = slices.movies
+    val series: List<Channel> get() = slices.series
+    val byId: Map<String, Channel> get() = slices.byId
+
+    fun withEpg(newEpg: Map<String, EpgNowNext>): Catalog = Catalog(sourceId, channels, newEpg, slices)
 
     fun ofKind(kind: MediaKind): List<Channel> = when (kind) {
         MediaKind.LIVE -> live

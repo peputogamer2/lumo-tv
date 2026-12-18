@@ -3,8 +3,10 @@ package com.lumotv.iptv.data
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.MediaKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -209,5 +211,70 @@ class CatalogCodecTest {
         val half = bytes.copyOf(bytes.size / 2)
         assertTrue(half.size < bytes.size)
         assertNull(decode(half))
+    }
+
+    @Test
+    fun readDeduplicatesRepeatedFieldsAcrossChannels() {
+        fun channel(id: String, name: String, group: String) = Channel(
+            id = id,
+            sourceId = "src-compartido-12345678-1234-1234-1234-1234567890ab",
+            name = name,
+            url = "http://example.test/$id",
+            logo = "",
+            group = group,
+            tvgId = "tvg-comun",
+            kind = MediaKind.MOVIE,
+            streamId = id,
+            seriesId = "",
+            seriesName = "",
+            rating = "7.5",
+            plot = "",
+            year = "2024",
+            duration = "01:30:00"
+        )
+
+        val section = CachedSection(
+            sourceId = "src-compartido-12345678-1234-1234-1234-1234567890ab",
+            kind = MediaKind.MOVIE,
+            fingerprint = "fp-dedup",
+            savedAt = 99L,
+            channels = listOf(
+                channel("c1", "Nombre unico Alfa", "Cine"),
+                channel("c2", "Nombre unico Beta", "Cine"),
+                channel("c3", "Nombre unico Gamma", "Cine")
+            )
+        )
+
+        val decoded = decode(encode(section))
+        assertNotNull(decoded)
+        val channels = decoded!!.channels
+        assertEquals(3, channels.size)
+
+        for (i in channels.indices) {
+            assertEquals(section.channels[i].name, channels[i].name)
+            assertEquals("Cine", channels[i].group)
+            assertEquals(section.sourceId, channels[i].sourceId)
+            assertEquals("7.5", channels[i].rating)
+            assertEquals("2024", channels[i].year)
+            assertEquals("01:30:00", channels[i].duration)
+            assertEquals("tvg-comun", channels[i].tvgId)
+        }
+
+        // Misma instancia String para campos repetidos entre canales distintos.
+        assertSame(channels[0].group, channels[1].group)
+        assertSame(channels[0].group, channels[2].group)
+        assertSame(channels[0].sourceId, channels[1].sourceId)
+        assertSame(channels[0].sourceId, channels[2].sourceId)
+        assertSame(channels[0].rating, channels[1].rating)
+        assertSame(channels[0].year, channels[2].year)
+        assertSame(channels[0].duration, channels[1].duration)
+        assertSame(channels[0].tvgId, channels[2].tvgId)
+
+        // Los nombres unicos conservan su valor y siguen siendo instancias distintas.
+        assertEquals("Nombre unico Alfa", channels[0].name)
+        assertEquals("Nombre unico Beta", channels[1].name)
+        assertEquals("Nombre unico Gamma", channels[2].name)
+        assertNotSame(channels[0].name, channels[1].name)
+        assertNotSame(channels[1].name, channels[2].name)
     }
 }

@@ -27,8 +27,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -86,6 +88,9 @@ class CatalogRepository(private val context: Context, private val store: Playlis
 
     private var loadJob: Job? = null
     private var epgJob: Job? = null
+
+    @Volatile
+    private var epgCall: Call? = null
     private val seriesCache = HashMap<String, List<Channel>>()
 
     fun start() {
@@ -108,8 +113,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     private suspend fun loadActiveInternal(refresh: Boolean) {
         val source = currentSource()
         if (source == null) {
-            epgJob?.cancel()
-            epgJob = null
+            cancelEpg()
             _catalog.value = null
             _status.value = LoadStatus.Idle
             return
@@ -117,11 +121,24 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         val fp = source.fingerprint()
 
         // 1) Publica de inmediato lo que haya en caché binaria válida (fingerprint actual).
-        val cached = runInterruptible(Dispatchers.IO) {
-            store.loadSections(source.id).filterValues { it.fingerprint == fp }
+        // En un refresco con el catálogo ya visible reutilizamos sus secciones en vez de releer
+        // otra copia completa desde disco (ahorra decenas de MB en cuentas grandes).
+        var existing = _catalog.value?.takeIf { it.sourceId == source.id && it.channels.isNotEmpty() }
+        val cached: MutableMap<MediaKind, CachedSection> = if (refresh && existing != null) {
+            LinkedHashMap<MediaKind, CachedSection>().apply {
+                if (existing.live.isNotEmpty()) put(MediaKind.LIVE, CachedSection(source.id, MediaKind.LIVE, fp, 0L, existing.live))
+                if (existing.movies.isNotEmpty()) put(MediaKind.MOVIE, CachedSection(source.id, MediaKind.MOVIE, fp, 0L, existing.movies))
+                if (existing.series.isNotEmpty()) put(MediaKind.SERIES, CachedSection(source.id, MediaKind.SERIES, fp, 0L, existing.series))
+            }
+        } else {
+            runInterruptible(Dispatchers.IO) {
+                store.loadSections(source.id).filterValues { it.fingerprint == fp }.toMutableMap()
+            }
         }
-        val oldEpg = _catalog.value?.takeIf { it.sourceId == source.id }?.epg ?: emptyMap()
-        if (cached.isNotEmpty()) {
+        val oldEpg = existing?.epg ?: _catalog.value?.takeIf { it.sourceId == source.id }?.epg ?: emptyMap()
+        val publishCached = cached.isNotEmpty() && existing == null
+        existing = null // no retener el catálogo anterior durante toda la carga
+        if (publishCached) {
             _catalog.value = Catalog(source.id, combineSections(cached), oldEpg)
         }
         val now = System.currentTimeMillis()
@@ -188,6 +205,8 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             throw e
         } catch (e: Exception) {
             if (isCurrent(source)) _status.value = LoadStatus.Error(prettyError(e))
+        } catch (_: OutOfMemoryError) {
+            if (isCurrent(source)) _status.value = LoadStatus.Error("Memoria insuficiente al cargar la lista")
         }
     }
 
@@ -217,7 +236,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     private suspend fun loadXtreamStaged(
         source: PlaylistSource,
         fp: String,
-        cached: Map<MediaKind, CachedSection>
+        cached: MutableMap<MediaKind, CachedSection>
     ) {
         val server = XtreamApi.normalizeServer(source.url)
         val user = source.username
@@ -252,6 +271,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             runInterruptible(Dispatchers.IO) { store.saveSection(section) }
             if (!isCurrent(source)) return
             sections[MediaKind.LIVE] = section
+            cached.remove(MediaKind.LIVE)
             publishSections(source.id, sections)
         } catch (e: CancellationException) {
             throw e
@@ -262,8 +282,14 @@ class CatalogRepository(private val context: Context, private val store: Playlis
                 return
             }
             errors.add("Canales en vivo: ${prettyError(e)}")
+        } catch (_: OutOfMemoryError) {
+            if (!isCurrent(source)) return
+            if (sections[MediaKind.LIVE] == null) {
+                _status.value = LoadStatus.Error("Memoria insuficiente al cargar canales en vivo")
+                return
+            }
+            errors.add("Canales en vivo: memoria insuficiente")
         }
-        if (isCurrent(source) && sections[MediaKind.LIVE]?.channels?.isNotEmpty() == true) ensureEpg(source)
 
         // ---- películas
         try {
@@ -278,12 +304,16 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             runInterruptible(Dispatchers.IO) { store.saveSection(section) }
             if (!isCurrent(source)) return
             sections[MediaKind.MOVIE] = section
+            cached.remove(MediaKind.MOVIE)
             publishSections(source.id, sections)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isCurrent(source)) return
             errors.add("Películas: ${prettyError(e)}")
+        } catch (_: OutOfMemoryError) {
+            if (!isCurrent(source)) return
+            errors.add("Películas: memoria insuficiente")
         }
 
         // ---- series
@@ -299,15 +329,20 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             runInterruptible(Dispatchers.IO) { store.saveSection(section) }
             if (!isCurrent(source)) return
             sections[MediaKind.SERIES] = section
+            cached.remove(MediaKind.SERIES)
             publishSections(source.id, sections)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isCurrent(source)) return
             errors.add("Series: ${prettyError(e)}")
+        } catch (_: OutOfMemoryError) {
+            if (!isCurrent(source)) return
+            errors.add("Series: memoria insuficiente")
         }
 
         if (!isCurrent(source)) return
+        if (sections[MediaKind.LIVE]?.channels?.isNotEmpty() == true) ensureEpg(source)
         _status.value = if (errors.isEmpty()) LoadStatus.Idle else LoadStatus.Error(errors.joinToString(" · "))
     }
 
@@ -322,23 +357,47 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         return eps
     }
 
+    private fun cancelEpg() {
+        epgJob?.cancel()
+        epgJob = null
+        epgCall?.cancel()
+        epgCall = null
+    }
+
     private fun ensureEpg(source: PlaylistSource) {
+        if (!isCurrent(source)) return
         val url = source.epgUrl.ifBlank {
             if (source.type == SourceType.XTREAM) XtreamApi.epgUrl(source.url, source.username, source.password) else ""
         }
-        if (url.isBlank()) return
-        epgJob?.cancel()
+        if (url.isBlank()) {
+            // Sin URL de EPG: se cancela cualquier descarga previa y se limpia la guía vieja.
+            cancelEpg()
+            _catalog.update { c -> if (c != null && c.sourceId == source.id) c.withEpg(emptyMap()) else c }
+            return
+        }
+        cancelEpg()
+        val request = runCatching {
+            Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
+        }.getOrNull() ?: return
+        val call = client.newCall(request)
+        epgCall = call
         epgJob = scope.launch {
             try {
                 val now = System.currentTimeMillis()
-                val epg = fetchStreaming(url) { input -> XmltvParser.parse(input, now) }
-                if (isCurrent(source)) {
-                    _catalog.update { c -> if (c != null && c.sourceId == source.id) c.copy(epg = epg) else c }
+                val epg = runInterruptible(Dispatchers.IO) {
+                    call.execute().use { resp -> readStreaming(resp) { input -> XmltvParser.parse(input, now) } }
+                }
+                if (isCurrent(source) && epgCall === call) {
+                    _catalog.update { c -> if (c != null && c.sourceId == source.id) c.withEpg(epg) else c }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // El EPG es opcional: si falla se conserva la guía anterior (o vacía).
+            } catch (_: OutOfMemoryError) {
+                // El EPG nunca debe tumbar la app: se conserva la guía anterior (o vacía).
+            } finally {
+                if (epgCall === call) epgCall = null
             }
         }
     }
@@ -350,8 +409,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         _sources.value = updated
         store.saveSources(updated)
         if (activate || _activeSourceId.value == null) {
-            epgJob?.cancel()
-            epgJob = null
+            cancelEpg()
             _activeSourceId.value = source.id
             store.saveActiveSourceId(source.id)
             loadActive(refresh = true)
@@ -365,8 +423,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         store.deleteCache(id)
         seriesCache.clear()
         if (_activeSourceId.value == id || _activeSourceId.value == null) {
-            epgJob?.cancel()
-            epgJob = null
+            cancelEpg()
             val nextId = updated.firstOrNull()?.id
             _activeSourceId.value = nextId
             store.saveActiveSourceId(nextId)
@@ -377,8 +434,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
 
     fun setActiveSource(id: String) {
         if (_activeSourceId.value == id) return
-        epgJob?.cancel()
-        epgJob = null
+        cancelEpg()
         _activeSourceId.value = id
         store.saveActiveSourceId(id)
         _catalog.value = null
@@ -509,14 +565,16 @@ class CatalogRepository(private val context: Context, private val store: Playlis
                 .url(url)
                 .header("User-Agent", DEFAULT_USER_AGENT)
                 .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("El servidor respondió HTTP ${resp.code}")
-                val body = resp.body ?: throw IOException("Respuesta vacía del servidor")
-                val raw = BufferedInputStream(body.byteStream(), STREAM_BUFFER)
-                val stream = gzipAware(raw)
-                stream.use { input -> parse(input) }
-            }
+            client.newCall(req).execute().use { resp -> readStreaming(resp, parse) }
         }
+
+    private fun <T> readStreaming(resp: Response, parse: (InputStream) -> T): T {
+        if (!resp.isSuccessful) throw IOException("El servidor respondió HTTP ${resp.code}")
+        val body = resp.body ?: throw IOException("Respuesta vacía del servidor")
+        val raw = BufferedInputStream(body.byteStream(), STREAM_BUFFER)
+        val stream = gzipAware(raw)
+        return stream.use { input -> parse(input) }
+    }
 
     private fun gzipAware(input: BufferedInputStream): InputStream {
         input.mark(2)

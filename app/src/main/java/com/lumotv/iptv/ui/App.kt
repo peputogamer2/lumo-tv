@@ -1,5 +1,6 @@
 package com.lumotv.iptv.ui
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lumotv.iptv.data.CatalogRepository
 import com.lumotv.iptv.data.model.Channel
@@ -27,6 +29,7 @@ import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.Sidebar
 import com.lumotv.iptv.ui.player.PlayerScreen
 import com.lumotv.iptv.ui.screens.AccountsScreen
+import com.lumotv.iptv.ui.screens.CURRENT_VERSION
 import com.lumotv.iptv.ui.screens.FavoritesScreen
 import com.lumotv.iptv.ui.screens.HomeScreen
 import com.lumotv.iptv.ui.screens.LiveScreen
@@ -35,6 +38,7 @@ import com.lumotv.iptv.ui.screens.SeriesDetailScreen
 import com.lumotv.iptv.ui.screens.SettingsScreen
 import com.lumotv.iptv.ui.screens.TextInputScreen
 import com.lumotv.iptv.ui.screens.VodScreen
+import com.lumotv.iptv.ui.screens.WelcomeScreen
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoTheme
 
@@ -51,6 +55,25 @@ fun LumoApp(repo: CatalogRepository) {
     val paletteId by repo.paletteId.collectAsStateWithLifecycle()
 
     LaunchedEffect(paletteId) { Lumo.applyPalette(paletteId) }
+
+    // Bienvenida con novedades: se muestra una vez por versión instalada (cambia "seen_version").
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("lumo_prefs", Context.MODE_PRIVATE) }
+    var showWelcome by remember { mutableStateOf(prefs.getString("seen_version", null) != CURRENT_VERSION) }
+    if (showWelcome) {
+        LumoTheme {
+            LumoBackground {
+                WelcomeScreen(
+                    version = CURRENT_VERSION,
+                    onStart = {
+                        prefs.edit().putString("seen_version", CURRENT_VERSION).apply()
+                        showWelcome = false
+                    }
+                )
+            }
+        }
+        return
+    }
 
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
     val current = stack.lastOrNull() ?: Route.Home
@@ -253,7 +276,8 @@ fun LumoApp(repo: CatalogRepository) {
                                     favorites = favorites,
                                     onOpen = { openChannel(it) },
                                     onToggleFavorite = { repo.toggleFavorite(it) },
-                                    onGoLive = { navigate(Route.Live) }
+                                    onGoLive = { navigate(Route.Live) },
+                                    progress = progress
                                 )
                                 Route.Accounts -> AccountsScreen(
                                     sources = sources,

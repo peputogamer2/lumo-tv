@@ -3,6 +3,7 @@
 **Misión**: reproducción estable de HLS / TS / MP4 con **ExoPlayer / Media3** (no VLC) y controles pensados para el control remoto.
 
 - Posee: `app/src/main/java/com/lumotv/iptv/ui/player/**`.
+- v1.2.1 no cambia el reproductor: se mantiene igual que 1.2.0 (el fix de memoria/EPG es de Datos/UI). `Catalog.withEpg()` entrega la EPG sin re-filtrar canales; el reproductor sigue consumiendo `EpgNowNext` (actual+siguiente) igual que antes.
 - Motor: `ExoPlayer` + `DefaultMediaSourceFactory` + `DefaultHttpDataSource.Factory` (User-Agent por canal o `DEFAULT_USER_AGENT`, timeout 15 s, redirecciones cross-protocol, headers del canal excepto User-Agent). Soporta HLS, MPEG-TS y MP4.
 - Estados: `Overlay.NONE`, `Overlay.INFO`, `Overlay.CHANNELS`. Foco: `Box` full-screen `focusable()` con `rootFocus` cuando no hay overlay; los overlays usan `AnimatedVisibility` y piden foco a su primer botón.
 - Teclas (`onPreviewKeyEvent` en el `Box` raíz, `KeyEventType.KeyDown`):

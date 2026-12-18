@@ -32,6 +32,7 @@ object CatalogCodec {
     private const val MAX_CHANNELS = 2_000_000
     private const val MAX_HEADERS = 1024
     private const val ARRAY_PREALLOC_LIMIT = 200_000
+    private const val MAX_POOLED_CHARS = 160
 
     fun write(out: OutputStream, section: CachedSection) {
         val dos = DataOutputStream(BufferedOutputStream(out, BUFFER_SIZE))
@@ -84,26 +85,29 @@ object CatalogCodec {
             val savedAt = dis.readLong()
             val count = dis.readInt()
             if (count < 0 || count > MAX_CHANNELS) return null
+            // Pool local a esta lectura: reutiliza la misma instancia String para campos repetitivos
+            // (sourceId, group, tvgId, seriesId/Name, rating, year, duration, vacios, etc.).
+            val pool = HashMap<String, String>()
             val channels = ArrayList<Channel>(count.coerceAtMost(ARRAY_PREALLOC_LIMIT))
             for (i in 0 until count) {
                 val id = readString(dis)
-                val source = readString(dis)
+                val source = readPooled(dis, pool)
                 val name = readString(dis)
                 val url = readString(dis)
                 val logo = readString(dis)
-                val group = readString(dis)
-                val tvgId = readString(dis)
-                val channelKindName = readString(dis)
+                val group = readPooled(dis, pool)
+                val tvgId = readPooled(dis, pool)
+                val channelKindName = readPooled(dis, pool)
                 val channelKind = MediaKind.values().firstOrNull { it.name == channelKindName } ?: MediaKind.LIVE
                 val streamId = readString(dis)
-                val seriesId = readString(dis)
-                val seriesName = readString(dis)
+                val seriesId = readPooled(dis, pool)
+                val seriesName = readPooled(dis, pool)
                 val season = dis.readInt()
                 val episode = dis.readInt()
-                val rating = readString(dis)
+                val rating = readPooled(dis, pool)
                 val plot = readString(dis)
-                val year = readString(dis)
-                val duration = readString(dis)
+                val year = readPooled(dis, pool)
+                val duration = readPooled(dis, pool)
                 val headerCount = dis.readInt()
                 if (headerCount < 0 || headerCount > MAX_HEADERS) throw IOException("Cabeceras inválidas")
                 val headers = if (headerCount == 0) {
@@ -158,5 +162,13 @@ object CatalogCodec {
         val bytes = ByteArray(len)
         input.readFully(bytes)
         return String(bytes, Charsets.UTF_8)
+    }
+
+    /** Lee un string y lo deduplica contra el pool local si es lo bastante corto (campos repetitivos). */
+    private fun readPooled(input: DataInputStream, pool: HashMap<String, String>): String {
+        val s = readString(input)
+        if (s.isEmpty()) return ""
+        if (s.length <= MAX_POOLED_CHARS) return pool.getOrPut(s) { s }
+        return s
     }
 }

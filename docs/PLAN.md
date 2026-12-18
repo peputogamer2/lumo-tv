@@ -30,6 +30,8 @@ Reproductor IPTV para TCL Google TV / Android TV con UI moderna, intuitiva y 100
 | 21 | Búsqueda global en segundo plano agrupada por Canales / Películas / Series, insensible a tildes y mayúsculas (`SearchEngine`) | Datos / UI | Hecho |
 | 22 | Paletas de acento configurables (8: Menta, Violeta, Azul, Naranja, Rosa, Rojo, Verde, Dorado) en Ajustes → Apariencia, persistentes y aplicadas en vivo | UI | Hecho |
 | 23 | Tests JVM de los nuevos módulos puros, build/lint y release v1.2.0 (versionCode 3) | QA / Arquitecto | Hecho: 75/75 tests, lint 0 errores, APK release 2.518.957 bytes, release v1.2.0 |
+| 24 | Fix v1.2.1: XMLTV actual+siguiente en streaming, pool de strings en caché, slices compartidas de Catalog, EPG diferido con cancelación real, largeHeap y CrashLog | Datos / UI / QA / Revisor | Hecho: 88/88 tests, lint 0 errores, APK release 2.518.981 bytes, release v1.2.1 (versionCode 4) |
+| 25 | Bienvenida con novedades por versión desde v1.0.0 + Ver novedades en Ajustes (`ReleaseNotes` / `WelcomeScreen`) | UI | Hecho |
 
 ## Decisiones clave
 
@@ -49,8 +51,19 @@ Reproductor IPTV para TCL Google TV / Android TV con UI moderna, intuitiva y 100
 - **Nota legal**: Lumo TV es solo un reproductor IPTV; el repo no incluye, vende ni distribuye listas ni contenido. Las listas M3U/cuentas Xtream las agrega el usuario; en README solo se recomiendan listas públicas y legales (iptv-org Chile, iptv-org Español, Free-TV/IPTV). Solo usa streaming estándar HTTP/HTTPS (HLS `.m3u8`, MPEG-TS, MP4), sin P2P ni protocolos que compartan ancho de banda hacia afuera.
 - **Portal web móvil**: la página de `http://IP_DE_TV:8787` es desplazable en celulares incluso con el teclado abierto (viewport con `interactive-widget=resizes-content`, `overflow-y:auto`, `touch-action:pan-y`).
 - **Caché de imágenes**: Coil limitado a 12 % del heap en memoria y 64 MB en disco para que miles de logos no llenen la memoria del TV.
+- **Fix v1.2.1 (cuentas Xtream gigantes)**: la v1.2.0 cargaba y luego cerraba en una TCL Google TV con ~10.971 canales en vivo / 93.949 películas / 23.261 series. Diagnóstico medido: catálogo de 128k canales (~90 MB retenidos), pico de +73 MB del parser XMLTV al acumular programas de la ventana, strings duplicados (group/sourceId) en la caché binaria y EPG lanzado en paralelo con películas.
+  - `XmltvParser` guarda solo actual+siguiente por canal en streaming, sin listas intermedias; salta programas no candidatos y reutiliza formateadores.
+  - `CatalogCodec.read` deduplica strings repetidos con un pool local; `PlaylistStore.loadSections` elimina los `catalog_<id>.json` legacy de v1.1.0.
+  - `Catalog` comparte slices (live/movies/series/byId) con `withEpg()` para no re-filtrar 128k canales cuando llega el EPG; el EPG se carga después de películas y series (no en paralelo).
+  - El EPG cancela su `Call` de OkHttp al cambiar de cuenta o recargar (no queda una descarga vieja compitiendo), aplica el resultado solo si sigue siendo la llamada vigente y tolera `OutOfMemoryError` sin tumbar la app; las secciones se liberan al reemplazarse y un refresco reutiliza el catálogo visible en vez de releer otra copia desde disco.
+  - `XmltvParser` usa `ThreadLocal` con `initialValue()` (compatible con minSdk 24; evita `withInitial`, API 26). Validado por un agente Revisor independiente en cada cambio.
+- **largeHeap**: `android:largeHeap="true"` en el manifest para dar más margen de heap a cuentas gigantes en TV; es un colchón, no sustituye el recorte de memoria del fix.
+- **Registro de crashes** (`CrashLog`): guarda el último cierre inesperado en `filesDir/last_crash.txt` (fecha, hilo, memoria y stack, máx. 4000 caracteres); se diagnostica desde Ajustes → “Último cierre inesperado” sin ADB. Se instala en `LumoApplication` y se puede borrar desde Ajustes.
+- **Bienvenida con novedades** (`ReleaseNotes` / `WelcomeScreen`): al estrenar versión (versionCode nuevo) se muestra una pantalla de bienvenida con las novedades de todas las versiones desde v1.0.0; también accesible desde Ajustes → “Ver novedades”.
 
 ## Próximos pasos sugeridos
+- Verificar en TV real el fix v1.2.1 con la cuenta gigante (sin cierre inesperado, EPG diferido y bienvenida al estrenar versión) y publicar la release v1.2.1.
+- Revisar `last_crash.txt` tras pruebas extensas para detectar nuevos picos de memoria.
 - Guía EPG por canal en pantalla completa (parrilla horaria).
 - Paginación incremental e historial en la búsqueda global.
 - Múltiples vistas simultáneas (multipantalla) y Picture-in-Picture.

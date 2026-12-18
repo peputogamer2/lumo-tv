@@ -4,8 +4,9 @@
 
 - Posee: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/`, `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/**`, `.gitignore`, `local.properties`, `README.md`, `AGENTS.md`, `docs/PLAN.md`, `agents/`.
 - Versiones fijadas: AGP 8.13.2, Kotlin 2.2.21, Gradle 8.14.3, Compose BOM 2025.12.01, Media3 1.11.1 (ExoPlayer, no VLC), OkHttp 4.12.0, Coil 2.7.0, coroutines 1.10.2, minSdk 24, compileSdk/targetSdk 36, JVM 17.
-- Versión actual: **1.2.0** (`versionCode = 3`). Release: `https://github.com/peputogamer2/lumo-tv/releases/download/v1.2.0/app-release.apk`.
+- Versión actual: **1.2.1** (`versionCode = 4`), fix de estabilidad para cuentas Xtream gigantes. Release: `https://github.com/peputogamer2/lumo-tv/releases/download/v1.2.1/app-release.apk`.
 - Toolchain local: JDK 17 en `.tools/jdk`, Gradle en `.tools/gradle`, SDK en `%LOCALAPPDATA%\Android\Sdk` (platform 36, build-tools 36.1.0, platform-tools).
-- Manifest pensado para TV: `LEANBACK_LAUNCHER` + `LAUNCHER`, `android:banner`, `usesCleartextTraffic=true`, `screenOrientation=landscape`, `android.software.leanback required=false` (también corre en teléfono/emulador).
+- Manifest pensado para TV: `LEANBACK_LAUNCHER` + `LAUNCHER`, `android:banner`, `android:largeHeap="true"`, `usesCleartextTraffic=true`, `screenOrientation=landscape`, `android.software.leanback required=false` (también corre en teléfono/emulador).
+- Al subir versión: `versionCode`/`versionName` en `app/build.gradle.kts`, `ReleaseNotes.CURRENT_VERSION` (UI), README (URL de release + novedades), `docs/PLAN.md` y `AGENTS.md`.
 - **Nota legal**: README/docs presentan Lumo TV como reproductor IPTV para Android TV/Google TV que no incluye ni vende listas ni contenido; solo listas públicas y legales (iptv-org Chile, iptv-org Español, Free-TV/IPTV); nunca credenciales ni fuentes no verificadas.
 - Al subir una versión de librería: comprobar antes con `:app:assembleDebug` y `:app:testDebugUnitTest`. No declarar resultados de tests/build sin ejecutarlos.

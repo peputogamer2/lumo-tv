@@ -90,6 +90,12 @@ class PlaylistStore(context: Context) {
         for (kind in SECTION_KINDS) {
             loadSection(sourceId, kind)?.let { out[kind] = it }
         }
+        // Limpia la caché JSON legacy de v1.1.0 si quedó en disco.
+        runCatching {
+            val dir = appContext.filesDir
+            File(dir, "catalog_$sourceId.json").delete()
+            File(dir, "catalog_$sourceId.json.tmp").delete()
+        }
         return out
     }
 

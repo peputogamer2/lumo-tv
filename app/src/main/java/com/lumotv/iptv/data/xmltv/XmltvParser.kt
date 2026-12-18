@@ -15,6 +15,25 @@ import java.util.TimeZone
  */
 object XmltvParser {
 
+    private const val HOUR_MS = 3_600_000L
+
+    // object : ThreadLocal (API 1) en lugar de ThreadLocal.withInitial (API 26) por minSdk 24.
+    private val zoneFormat: ThreadLocal<SimpleDateFormat> = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat =
+            SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+    }
+
+    private val plainFormat: ThreadLocal<SimpleDateFormat> = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat =
+            SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+    }
+
     fun parse(input: InputStream, nowMs: Long): Map<String, EpgNowNext> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(input, null)
@@ -24,12 +43,13 @@ object XmltvParser {
     fun parse(
         parser: XmlPullParser,
         nowMs: Long,
-        beforeMs: Long = 2 * 3_600_000L,
-        afterMs: Long = 24 * 3_600_000L
+        beforeMs: Long = 2 * HOUR_MS,
+        afterMs: Long = 24 * HOUR_MS
     ): Map<String, EpgNowNext> {
         val from = nowMs - beforeMs
         val to = nowMs + afterMs
-        val programmes = HashMap<String, MutableList<EpgProgram>>()
+        val current = HashMap<String, EpgProgram>()
+        val next = HashMap<String, EpgProgram>()
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -37,44 +57,68 @@ object XmltvParser {
                 val channel = parser.getAttributeValue(null, "channel").orEmpty()
                 val start = parseTime(parser.getAttributeValue(null, "start"))
                 val stop = parseTime(parser.getAttributeValue(null, "stop"))
-                var title = ""
-                var desc = ""
-                var depth = 1
-                while (depth > 0) {
-                    event = parser.next()
-                    when (event) {
-                        XmlPullParser.START_TAG -> {
-                            depth++
-                            val tag = parser.name
-                            if (tag == "title" || tag == "desc") {
-                                val text = readText(parser)
-                                depth--
-                                if (tag == "title" && title.isEmpty()) title = text
-                                if (tag == "desc" && desc.isEmpty()) desc = text
+                if (channel.isEmpty() || start == null || stop == null || stop <= from || start >= to) {
+                    skipBlock(parser)
+                } else {
+                    val cur = current[channel]
+                    val nxt = next[channel]
+                    val isCurrent = start <= nowMs && nowMs < stop && (cur == null || start > cur.startMs)
+                    val isNext = start > nowMs && (nxt == null || start < nxt.startMs)
+                    if (!isCurrent && !isNext) {
+                        skipBlock(parser)
+                    } else {
+                        var title = ""
+                        var desc = ""
+                        var depth = 1
+                        while (depth > 0) {
+                            when (parser.next()) {
+                                XmlPullParser.START_TAG -> {
+                                    val tag = parser.name
+                                    if (tag == "title" && title.isEmpty()) {
+                                        title = readText(parser)
+                                    } else if (tag == "desc" && desc.isEmpty()) {
+                                        desc = readText(parser)
+                                    } else {
+                                        depth++
+                                    }
+                                }
+                                XmlPullParser.END_TAG -> depth--
+                                XmlPullParser.END_DOCUMENT -> depth = 0
                             }
                         }
-                        XmlPullParser.END_TAG -> depth--
-                        XmlPullParser.END_DOCUMENT -> depth = 0
+                        if (isCurrent) {
+                            current[channel] = EpgProgram(title, desc, start, stop)
+                        } else if (isNext) {
+                            next[channel] = EpgProgram(title, desc, start, stop)
+                        }
                     }
                 }
-                if (channel.isNotEmpty() && start != null && stop != null && stop > from && start < to) {
-                    programmes.getOrPut(channel) { ArrayList() }.add(EpgProgram(title, desc, start, stop))
-                }
+                event = parser.eventType
+                if (event == XmlPullParser.END_DOCUMENT) break
             }
             event = parser.next()
         }
 
         val out = HashMap<String, EpgNowNext>()
-        for ((ch, list) in programmes) {
-            var current: EpgProgram? = null
-            var next: EpgProgram? = null
-            for (p in list) {
-                if (p.startMs <= nowMs && nowMs < p.stopMs && (current == null || p.startMs > current.startMs)) current = p
-                if (p.startMs > nowMs && (next == null || p.startMs < next.startMs)) next = p
-            }
-            if (current != null || next != null) out[ch] = EpgNowNext(current, next)
+        for ((ch, program) in current) {
+            out[ch] = EpgNowNext(program, next[ch])
+        }
+        for ((ch, program) in next) {
+            if (!out.containsKey(ch)) out[ch] = EpgNowNext(null, program)
         }
         return out
+    }
+
+    /** Salta el bloque actual (desde su START_TAG) sin interpretar su texto. */
+    private fun skipBlock(parser: XmlPullParser) {
+        var depth = 1
+        while (depth > 0) {
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> depth++
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.END_DOCUMENT -> depth = 0
+            }
+        }
     }
 
     private fun readText(parser: XmlPullParser): String {
@@ -99,15 +143,9 @@ object XmltvParser {
             if (hasZone) {
                 val core = s.substring(0, 14)
                 val zone = s.substring(14).trim().replace(":", "")
-                val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
-                fmt.isLenient = false
-                fmt.timeZone = TimeZone.getTimeZone("UTC")
-                fmt.parse("$core $zone")?.time
+                zoneFormat.get()?.parse("$core $zone")?.time
             } else {
-                val fmt = SimpleDateFormat("yyyyMMddHHmmss", Locale.US)
-                fmt.isLenient = false
-                fmt.timeZone = TimeZone.getTimeZone("UTC")
-                fmt.parse(s.substring(0, 14))?.time
+                plainFormat.get()?.parse(s.substring(0, 14))?.time
             }
         } catch (e: Exception) {
             null

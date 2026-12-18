@@ -15,6 +15,7 @@ class LumoApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         repository.start()
     }
 
