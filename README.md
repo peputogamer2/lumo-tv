@@ -1,10 +1,10 @@
-# Chanta IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
+# Lonco IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
 
-**Versión actual: v1.3.1** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.1/chanta-iptv.apk)
+**Versión actual: v1.3.1** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.1/lonco-iptv.apk)
 
 > Antes llamado Lumo TV. El paquete Android (`com.lumotv.iptv`) se mantiene igual para que la actualización desde v1.2.1 se instale encima sin perder listas, favoritos ni progreso.
 
-**Chanta IPTV es un reproductor IPTV para Android TV / Google TV**: no incluye listas ni contenido.
+**Lonco IPTV es un reproductor IPTV para Android TV / Google TV**: no incluye listas ni contenido.
 Tú agregas tus propias listas **M3U/M3U8** (URL o archivo) o cuentas **Xtream Codes**; la app carga el
 **EPG XMLTV** y reproduce HLS, MPEG-TS y MP4 con **ExoPlayer (Media3)**. Nativo, moderno y pensado
 para manejarse **solo con el control remoto (D-pad)**.
@@ -12,7 +12,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 ## Funcionalidades
 
 - **Reproductor IPTV, no listas**: compatible con listas M3U (get.php / .m3u / .m3u8), Xtream Codes (servidor + usuario + contraseña) y archivos `.m3u` importados (USB / almacenamiento). Las listas las pone el usuario.
-- **Marca nueva (v1.3.0)**: la app se llama **Chanta IPTV**, con logo de un **lonco mapuche** (trarilonko y poncho) en el ícono y el banner de Android TV.
+- **Marca nueva (v1.3.0)**: la app se llama **Lonco IPTV**, con logo de un **lonco mapuche** (trarilonko y poncho) en el ícono y el banner de Android TV.
 - **Actualizaciones desde la app**: al abrirse revisa GitHub Releases en segundo plano (y cada 6 h al volver a la app); si hay una versión nueva muestra un aviso en Inicio y en **Ajustes → Actualizaciones** con el botón **Actualizar**, que descarga el APK, pide permiso de instalación la primera vez y abre el instalador de Android. También hay **Buscar actualización** manual, se muestra tu **versión instalada** y puedes **desactivar las actualizaciones automáticas** desde **Ajustes → Actualizaciones**.
 - **Memoria de navegación (v1.3.0)**: al entrar al reproductor, abrir una serie, buscar o cambiar de sección y volver, la app conserva la categoría, sección virtual o filtro Favoritos, el scroll y el foco donde estabas (TV en vivo, Películas, Series, Detalle de serie y Favoritos).
 - **Favoritos como acceso rápido (v1.3.0)**: pantalla **Favoritos** con pestañas **Todos / Canales / Películas / Series** y contadores; fila de **Favoritos** en Inicio; botón de favorito en el detalle de series y filtro **♥ Favoritos** en Películas/Series. También puedes **fijar secciones y categorías en favoritos** (botón de corazón en la lista de categorías) y entrar directo desde Favoritos.
@@ -41,9 +41,9 @@ para manejarse **solo con el control remoto (D-pad)**.
 1. **Compila el APK** (ver abajo) → el instalable es `app\build\outputs\apk\release\app-release.apk` (`debug\app-debug.apk` solo para probar).
 2. En la TV: instala **Downloader by AFTVnews** desde Play Store (o activa *Opciones de desarrollador → Depuración USB/ADB*).
 3. En el PC (carpeta del repo, en PowerShell): `.\scripts\serve-apk.ps1` → muestra una URL `http://IP_DE_TU_PC:8000/app-release.apk` en la LAN (no necesita administrador; si Windows pregunta por el firewall, permitir en redes privadas).
-4. En Downloader escribe esa URL → descarga e instala. Abre **Chanta IPTV** desde la fila de apps o el launcher de Android TV.
+4. En Downloader escribe esa URL → descarga e instala. Abre **Lonco IPTV** desde la fila de apps o el launcher de Android TV.
 5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.3.0**:
-   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.0/chanta-iptv.apk`
+   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.0/lonco-iptv.apk`
    (si ya tienes Lumo TV v1.2.1 instalado, cuando salga la v1.3.0 la app te avisará y podrás actualizar desde **Ajustes → Actualizaciones** o desde el aviso de Inicio).
 6. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
    ```powershell
@@ -66,7 +66,9 @@ para manejarse **solo con el control remoto (D-pad)**.
 
 ## Novedades
 
-### v1.3.1 (versionCode 6) — Zapping más cómodo, nuevo lonco y portal que se actualiza solo
+### v1.3.1 (versionCode 6) — Ahora se llama Lonco IPTV
+- **Nuevo nombre: Lonco IPTV** (antes Lumo TV). Paquete `com.lumotv.iptv` sin cambios para actualizar encima sin perder datos.
+- Portal con código de acceso aleatorio en la dirección/QR (`?k=123456`); sin él se rechaza. `allowBackup=false` para que las credenciales Xtream no vayan al respaldo de Google.
 - En TV en vivo `▲ ▼` (o CH+/CH−) cambia de canal sin abrir los controles; un cartel muestra número, nombre y programa actual. `◀ ▶` en vivo abre los controles.
 - En películas/episodios `◀ ▶` adelanta/retrocede sin abrir los controles, con vista previa del fotograma (saltos a fotogramas clave mientras se mantiene apretado), barra de progreso y minuto; al soltar hace el salto exacto y sigue reproduciendo.
 - Fuera los botones Retroceder/Adelantar 10 s y Canal anterior del OSD (`⏮` sigue funcionando).
@@ -74,8 +76,8 @@ para manejarse **solo con el control remoto (D-pad)**.
 - Portal web persistente: la página del celular consulta `/state` cada segundo y se actualiza sola en cada campo; lo enviado se confirma directo en la TV. QR en la pantalla de escritura y en **Ajustes → Escribir desde el celular** (dependencia `com.google.zxing:core`).
 - 7 fondos nuevos (Cordillera, Estrellas, Telar, Prisma, Nebulosa, Puntos, Lluvia del sur) y 8 colores nuevos (Celeste, Turquesa, Lima, Coral, Magenta, Plata, Vino, Ámbar).
 
-### v1.3.0 (versionCode 5) — Chanta IPTV: nuevo nombre, fondos a tu color y más control
-- **La app ahora se llama Chanta IPTV**, con nuevo logo de un lonco mapuche en el ícono y el banner. El paquete Android y las preferencias se mantienen para actualizar desde v1.2.1 sin perder datos.
+### v1.3.0 (versionCode 5) — Lonco IPTV: nuevo nombre, fondos a tu color y más control
+- **La app ahora se llama Lonco IPTV**, con nuevo logo de un lonco mapuche en el ícono y el banner. El paquete Android y las preferencias se mantienen para actualizar desde v1.2.1 sin perder datos.
 - **Autoactualización desde GitHub**: revisa la última release al abrirse (y cada 6 h), avisa en Inicio y en Ajustes → Actualizaciones, descarga el APK y abre el instalador (pide permiso de fuentes desconocidas la primera vez). Botón **Buscar actualización** manual, **versión instalada** visible e interruptor para **desactivar las actualizaciones automáticas**.
 - **La UI recuerda dónde estabas**: categoría, sección virtual, filtro Favoritos, scroll y foco se conservan al volver del reproductor, del detalle de serie, de la búsqueda o de otra sección. El detalle de serie no vuelve a pedir episodios ya cargados.
 - **Favoritos como acceso rápido**: pestañas Todos / Canales / Películas / Series con contadores en Favoritos; fila de Favoritos en Inicio; botón de favorito en el detalle de series; filtro ♥ Favoritos en Películas y Series; **secciones y categorías favoritas** con botón de corazón y accesos directos.
@@ -113,7 +115,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 
 ## Listas recomendadas
 
-Chanta IPTV **no incluye ni vende listas**: estas son fuentes públicas y gratuitas de terceros (iptv-org y Free-TV) que puedes pegar tú mismo en **Lista M3U**:
+Lonco IPTV **no incluye ni vende listas**: estas son fuentes públicas y gratuitas de terceros (iptv-org y Free-TV) que puedes pegar tú mismo en **Lista M3U**:
 
 - **iptv-org Chile** (221 canales chilenos): `https://iptv-org.github.io/iptv/countries/cl.m3u`
 - **iptv-org Español** (2472 canales en español): `https://iptv-org.github.io/iptv/languages/spa.m3u`
@@ -163,7 +165,7 @@ docs/PLAN.md     tablero de trabajo y decisiones
 
 ## Notas legales
 
-- **Chanta IPTV es solo un reproductor IPTV para Android TV / Google TV.** No incluye, vende, aloja ni distribuye listas, canales, películas, series ni ningún contenido.
+- **Lonco IPTV es solo un reproductor IPTV para Android TV / Google TV.** No incluye, vende, aloja ni distribuye listas, canales, películas, series ni ningún contenido.
 - El repositorio **no contiene listas ni credenciales**: las listas M3U o cuentas Xtream Codes las agrega el usuario. Las únicas listas mencionadas son enlaces públicos y legales de terceros (iptv-org y Free-TV/IPTV).
 - **Solo streaming estándar HTTP/HTTPS**: reproduce lectura directa (HLS `.m3u8`, MPEG-TS y MP4) con ExoPlayer. No usa P2P, AceStream, SopCast ni protocolos que compartan ancho de banda hacia afuera.
-- Chanta IPTV no está afiliado a iptv-org, Free-TV ni a ningún canal o proveedor. Cada usuario es responsable de usar fuentes con licencia o permiso correspondiente.
+- Lonco IPTV no está afiliado a iptv-org, Free-TV ni a ningún canal o proveedor. Cada usuario es responsable de usar fuentes con licencia o permiso correspondiente.

@@ -26,7 +26,7 @@ import com.lumotv.iptv.ui.theme.Lumo
 import java.io.File
 
 /**
- * Fondos de pantalla predeterminados de Chanta IPTV. Todos se dibujan con los colores de la
+ * Fondos de pantalla predeterminados de Lonco IPTV. Todos se dibujan con los colores de la
  * paleta activa (acento + color secundario), así el fondo cambia junto con los botones.
  */
 

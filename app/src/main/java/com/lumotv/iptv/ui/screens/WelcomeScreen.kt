@@ -87,7 +87,7 @@ fun WelcomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Novedades de Chanta IPTV", style = MaterialTheme.typography.headlineMedium)
+            Text("Novedades de Lonco IPTV", style = MaterialTheme.typography.headlineMedium)
             Text("Versión $version", style = MaterialTheme.typography.titleMedium, color = Lumo.Accent)
         }
         LazyColumn(
@@ -106,7 +106,7 @@ fun WelcomeScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "Usa arriba/abajo en el control para leer todas las versiones. Chanta IPTV es solo un reproductor IPTV: tú agregas tus listas o cuentas.",
+                "Usa arriba/abajo en el control para leer todas las versiones. Lonco IPTV es solo un reproductor IPTV: tú agregas tus listas o cuentas.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Lumo.TextMuted,
                 modifier = Modifier.weight(1f)

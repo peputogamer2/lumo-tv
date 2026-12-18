@@ -22,6 +22,10 @@ import kotlin.concurrent.thread
  * página del celular consulta `/state` cada segundo y se actualiza sola cuando la TV pide otro
  * dato, sin tener que recargar. Lo enviado desde el celular se confirma directo en la TV.
  * Si nadie lo usa durante [IDLE_STOP_MS] se apaga solo.
+ *
+ * Seguridad: cada vez que se enciende genera un código aleatorio de 6 dígitos que va en la
+ * dirección/QR (`?k=123456`). Sin ese código, `/state` y `/submit` se rechazan, así otro
+ * dispositivo de la misma Wi-Fi no puede mandarle texto a la TV.
  */
 object WebPortal {
     private const val IDLE_STOP_MS = 5 * 60 * 1000L
@@ -36,6 +40,7 @@ object WebPortal {
     private var title = ""
     private var hint = ""
     private var onText: ((String) -> Unit)? = null
+    private var key = ""
 
     val port: Int get() = server?.localPort ?: 0
 
@@ -51,12 +56,14 @@ object WebPortal {
                 }
                 val s = socket ?: return null
                 server = s
-                thread(isDaemon = true, name = "chanta-portal") { acceptLoop(s) }
+                key = String.format(Locale.ROOT, "%06d", java.security.SecureRandom().nextInt(1_000_000))
+                thread(isDaemon = true, name = "lonco-portal") { acceptLoop(s) }
             }
             if (!active) scheduleStop()
         }
         val ip = lanIp() ?: return null
-        return "http://$ip:$port"
+        val k = synchronized(lock) { key }
+        return "http://$ip:$port/?k=$k"
     }
 
     /** La TV pide un texto: el celular conectado lo verá al instante. */
@@ -95,7 +102,7 @@ object WebPortal {
 
     private fun scheduleStop() {
         cancelStopTimer()
-        stopTimer = Timer("chanta-portal-stop", true).apply {
+        stopTimer = Timer("lonco-portal-stop", true).apply {
             schedule(object : TimerTask() {
                 override fun run() {
                     synchronized(lock) { if (!active) stop() }
@@ -112,7 +119,7 @@ object WebPortal {
     private fun acceptLoop(s: ServerSocket) {
         while (!s.isClosed) {
             val client = runCatching { s.accept() }.getOrNull() ?: continue
-            thread(isDaemon = true, name = "chanta-portal-client") {
+            thread(isDaemon = true, name = "lonco-portal-client") {
                 runCatching { handle(client) }
                 runCatching { client.close() }
             }
@@ -135,7 +142,11 @@ object WebPortal {
             }
         }
         val output = client.getOutputStream()
+        val keyOk = synchronized(lock) { key.isNotEmpty() && queryParam(path, "k") == key }
         when {
+            (path.startsWith("/state") || path.startsWith("/submit")) && !keyOk -> {
+                respond(output, """{"error":"key"}""", "application/json; charset=utf-8", status = "403 Forbidden")
+            }
             method == "GET" && path.startsWith("/state") -> {
                 val json = synchronized(lock) {
                     """{"seq":$seq,"active":$active,"title":"${title.json()}","hint":"${hint.json()}"}"""
@@ -171,9 +182,14 @@ object WebPortal {
         }
     }
 
-    private fun respond(output: OutputStream, body: String, type: String) {
+    private fun queryParam(path: String, name: String): String? =
+        path.substringAfter('?', "").split('&').firstOrNull { it.substringBefore('=') == name }
+            ?.substringAfter('=', "")
+            ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+
+    private fun respond(output: OutputStream, body: String, type: String, status: String = "200 OK") {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        val headers = "HTTP/1.1 200 OK\r\nContent-Type: $type\r\nCache-Control: no-store\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        val headers = "HTTP/1.1 $status\r\nContent-Type: $type\r\nCache-Control: no-store\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
         output.write(headers.toByteArray(Charsets.US_ASCII))
         output.write(bytes)
         output.flush()
@@ -198,7 +214,7 @@ object WebPortal {
         <!doctype html><html lang='es'><head><meta charset='utf-8'>
         <meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content'>
         <meta name='theme-color' content='#0A0C13'>
-        <title>Chanta IPTV · Escribe desde tu celular</title>
+        <title>Lonco IPTV · Escribe desde tu celular</title>
         <style>
         html,body{margin:0;padding:0;min-height:100%;overflow-x:hidden}
         body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#11162A,#0A0C13);background-attachment:fixed;color:#F4F7FF;min-height:100vh;min-height:100dvh;box-sizing:border-box}
@@ -218,7 +234,7 @@ object WebPortal {
         @keyframes p{0%,100%{opacity:.25}50%{opacity:1}}
         .flash{animation:f .8s}@keyframes f{0%{background:#1d3a3a}100%{background:transparent}}
         </style></head><body><main>
-        <div class='brand'>$LOGO_SVG CHANTA IPTV</div>
+        <div class='brand'>$LOGO_SVG LONCO IPTV</div>
         <div id='ask' hidden>
           <h1 id='title'></h1>
           <p id='hint' class='muted'></p>
@@ -231,11 +247,16 @@ object WebPortal {
         </main>
         <script>
         var seq=-1,busy=false,lost=0;
+        var k=(new URLSearchParams(location.search)).get('k')||'';
+        var q='?k='+encodeURIComponent(k);
         var ask=document.getElementById('ask'),idle=document.getElementById('idle'),msg=document.getElementById('msg');
         var t=document.getElementById('t'),b=document.getElementById('b');
         function poll(){
-          fetch('/state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
+          fetch('/state'+q,{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){
             lost=0;
+            if(s.error==='key'){ ask.hidden=true; idle.hidden=true; msg.className='ok err';
+              msg.textContent='Falta el código de la TV: escanea el QR o escribe la dirección completa que aparece en la pantalla (con ?k=…).'; return; }
+            msg.className='ok'; if(msg.textContent.indexOf('Sin conexión')===0) msg.textContent='';
             if(s.seq!==seq){
               var changed=seq!==-1; seq=s.seq;
               if(s.active){
@@ -252,7 +273,7 @@ object WebPortal {
         document.getElementById('f').addEventListener('submit',function(e){
           e.preventDefault(); if(busy||!t.value.trim())return; busy=true; b.disabled=true;
           var body='seq='+seq+'&text='+encodeURIComponent(t.value);
-          fetch('/submit',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
+          fetch('/submit'+q,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
             .then(function(r){return r.json()}).then(function(r){
               msg.className=r.ok?'ok':'ok err';
               msg.textContent=r.ok?'Listo ✅ Enviado a la TV.':'La TV ya no pedía ese dato. Revisa la pantalla.';

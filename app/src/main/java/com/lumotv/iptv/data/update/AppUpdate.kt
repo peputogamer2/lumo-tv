@@ -22,7 +22,7 @@ data class AppRelease(
 object AppUpdate {
     const val REPO = "peputogamer2/lumo-tv"
     const val LATEST_API = "https://api.github.com/repos/$REPO/releases/latest"
-    const val FALLBACK_APK_NAME = "chanta-iptv.apk"
+    const val FALLBACK_APK_NAME = "lonco-iptv.apk"
 
     /** Convierte "v1.3.0", "1.3", "release-1.3.0" o "1.3.0-beta.1" en [1, 3, 0]. */
     fun parseVersion(raw: String): List<Int> {
@@ -87,7 +87,7 @@ object AppUpdate {
             var apkSize = 0L
             val assets = o.optJSONArray("assets")
             if (assets != null) {
-                // Una sola pasada: prioridad chanta-iptv.apk > app-release.apk > cualquier *.apk.
+                // Una sola pasada: prioridad lonco-iptv.apk > app-release.apk > cualquier *.apk.
                 var bestPriority = Int.MAX_VALUE
                 for (i in 0 until assets.length()) {
                     val asset = assets.optJSONObject(i) ?: continue
@@ -116,7 +116,7 @@ object AppUpdate {
             AppRelease(
                 versionName = version,
                 tagName = tag,
-                title = o.optString("name").ifBlank { "Chanta IPTV $tag" },
+                title = o.optString("name").ifBlank { "Lonco IPTV $tag" },
                 notes = o.optString("body"),
                 apkUrl = apkUrl,
                 apkName = apkName,

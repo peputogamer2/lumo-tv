@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Chanta" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/chanta_bg</item>
-        <item name="android:colorBackground">@color/chanta_bg</item>
-        <item name="android:statusBarColor">@color/chanta_bg</item>
-        <item name="android:navigationBarColor">@color/chanta_bg</item>
+    <style name="Theme.Lonco" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/lonco_bg</item>
+        <item name="android:colorBackground">@color/lonco_bg</item>
+        <item name="android:statusBarColor">@color/lonco_bg</item>
+        <item name="android:navigationBarColor">@color/lonco_bg</item>
     </style>
 </resources>

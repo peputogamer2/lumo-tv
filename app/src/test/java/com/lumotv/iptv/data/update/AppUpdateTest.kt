@@ -43,11 +43,11 @@ class AppUpdateTest {
     }
 
     @Test
-    fun eligeElApkAdjuntoChanta() {
+    fun eligeElApkAdjuntoLonco() {
         val json = """
             {
               "tag_name": "v1.3.0",
-              "name": "Chanta IPTV v1.3.0",
+              "name": "Lonco IPTV v1.3.0",
               "body": "Novedades",
               "html_url": "https://github.com/peputogamer2/lumo-tv/releases/tag/v1.3.0",
               "published_at": "2026-12-18T20:00:00Z",
@@ -55,7 +55,7 @@ class AppUpdateTest {
               "prerelease": false,
               "assets": [
                 {"name": "notas.txt", "browser_download_url": "https://example.com/notas.txt", "size": 10},
-                {"name": "chanta-iptv.apk", "browser_download_url": "https://example.com/chanta-iptv.apk", "size": 2500000}
+                {"name": "lonco-iptv.apk", "browser_download_url": "https://example.com/lonco-iptv.apk", "size": 2500000}
               ]
             }
         """.trimIndent()
@@ -64,10 +64,10 @@ class AppUpdateTest {
         rel!!
         assertEquals("1.3.0", rel.versionName)
         assertEquals("v1.3.0", rel.tagName)
-        assertEquals("chanta-iptv.apk", rel.apkName)
-        assertEquals("https://example.com/chanta-iptv.apk", rel.apkUrl)
+        assertEquals("lonco-iptv.apk", rel.apkName)
+        assertEquals("https://example.com/lonco-iptv.apk", rel.apkUrl)
         assertEquals(2500000L, rel.apkSize)
-        assertEquals("Chanta IPTV v1.3.0", rel.title)
+        assertEquals("Lonco IPTV v1.3.0", rel.title)
         assertEquals("Novedades", rel.notes)
     }
 
@@ -77,10 +77,10 @@ class AppUpdateTest {
         val rel = AppUpdate.parseRelease(json)
         assertNotNull(rel)
         assertEquals(
-            "https://github.com/peputogamer2/lumo-tv/releases/download/v1.4.0/chanta-iptv.apk",
+            "https://github.com/peputogamer2/lumo-tv/releases/download/v1.4.0/lonco-iptv.apk",
             rel!!.apkUrl
         )
-        assertEquals("Chanta IPTV v1.4.0", rel.title)
+        assertEquals("Lonco IPTV v1.4.0", rel.title)
     }
 
     @Test
@@ -123,30 +123,30 @@ class AppUpdateTest {
     @Test
     fun fallbackConservaBarrasDelTagYCodificaEspacios() {
         assertEquals(
-            "https://github.com/peputogamer2/lumo-tv/releases/download/v1.3/rc%201/chanta-iptv.apk",
+            "https://github.com/peputogamer2/lumo-tv/releases/download/v1.3/rc%201/lonco-iptv.apk",
             AppUpdate.fallbackApkUrl("v1.3/rc 1")
         )
         val rel = AppUpdate.parseRelease("""{"tag_name":"v1.3/rc 1","assets":[]}""")!!
-        assertEquals("https://github.com/peputogamer2/lumo-tv/releases/download/v1.3/rc%201/chanta-iptv.apk", rel.apkUrl)
+        assertEquals("https://github.com/peputogamer2/lumo-tv/releases/download/v1.3/rc%201/lonco-iptv.apk", rel.apkUrl)
     }
 
     @Test
     fun ignoraAssetsConUrlNoHttpsYUsaFallback() {
         val json = """
             {"tag_name":"v1.4.0","assets":[
-              {"name":"chanta-iptv.apk","browser_download_url":"http://example.com/chanta-iptv.apk","size":10},
+              {"name":"lonco-iptv.apk","browser_download_url":"http://example.com/lonco-iptv.apk","size":10},
               {"name":"otro.apk","browser_download_url":"ftp://example.com/otro.apk","size":10}
             ]}
         """.trimIndent()
         val rel = AppUpdate.parseRelease(json)!!
-        assertEquals("https://github.com/peputogamer2/lumo-tv/releases/download/v1.4.0/chanta-iptv.apk", rel.apkUrl)
+        assertEquals("https://github.com/peputogamer2/lumo-tv/releases/download/v1.4.0/lonco-iptv.apk", rel.apkUrl)
         assertEquals(AppUpdate.FALLBACK_APK_NAME, rel.apkName)
     }
 
     @Test
     fun releasePersistidaSeReconstruyeYValida() {
         val rel = AppUpdate.parseRelease(
-            """{"tag_name":"v1.3.0","name":"Chanta","body":"Notas","assets":[{"name":"chanta-iptv.apk","browser_download_url":"https://example.com/a.apk","size":42}]}"""
+            """{"tag_name":"v1.3.0","name":"Lonco","body":"Notas","assets":[{"name":"lonco-iptv.apk","browser_download_url":"https://example.com/a.apk","size":42}]}"""
         )!!
         val raw = AppUpdate.encodePersisted(rel)
         assertEquals(rel, AppUpdate.decodePersisted(raw))

@@ -1,6 +1,6 @@
 package com.lumotv.iptv.ui.screens
 
-/** Versión actual de Chanta IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
+/** Versión actual de Lonco IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
 const val CURRENT_VERSION = "1.3.1"
 
 /** Novedades de una versión. */
@@ -11,30 +11,30 @@ data class ReleaseNote(
 )
 
 /**
- * Historial de novedades de Chanta IPTV (antes Lumo TV), de la versión más nueva a la más antigua.
+ * Historial de novedades de Lonco IPTV (antes Lumo TV), de la versión más nueva a la más antigua.
  * Se muestra en la pantalla de bienvenida tras cada actualización y desde Ajustes → Ver novedades.
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
         ReleaseNote(
             version = "1.3.1",
-            title = "Zapping más cómodo, nuevo lonco y portal que se actualiza solo",
+            title = "Ahora se llama Lonco IPTV: zapping más cómodo y portal que se actualiza solo",
             items = listOf(
+                "La app ahora se llama Lonco IPTV, con un lonco mapuche más realista en el ícono, el banner y junto al nombre en el menú. Tus listas, favoritos y progreso se conservan.",
                 "En TV en vivo ahora cambias de canal con ▲ ▼ (▲ hacia los primeros, ▼ hacia los últimos) y puedes apretar seguido: ya no se abren los controles en cada cambio. También funcionan las teclas CH+ / CH− del control.",
                 "Al cambiar de canal aparece un cartel arriba con el número, el nombre y el programa actual, que se oculta solo. ◀ ▶ en TV en vivo abre los controles.",
                 "En películas y episodios ◀ ▶ adelanta y retrocede sin abrir los controles. Mientras mantienes apretado se va viendo la imagen del punto al que llegas, con una barra de progreso y el minuto; al soltar sigue reproduciendo desde ahí.",
                 "Se quitaron los botones que sobraban en el reproductor (Retroceder/Adelantar 10 s y Canal anterior; ⏮ del control sigue volviendo al último canal).",
-                "Nuevo logo: un lonco mapuche más realista, con trarilonko y makuñ, también junto al nombre en el menú.",
-                "Portal del celular: ya no hay que recargar la página. Déjala abierta y cada dato que pida la TV (servidor, usuario, contraseña…) aparece solo; al enviarlo se confirma en la TV. Escanea el QR que aparece en la pantalla de escritura o en Ajustes → Escribir desde el celular.",
+                "Portal del celular: ahora con código de seguridad en la dirección/QR (solo tu celular puede escribirle a la TV) y ya no hay que recargar la página. Déjala abierta y cada dato que pida la TV (servidor, usuario, contraseña…) aparece solo; al enviarlo se confirma en la TV. Escanea el QR que aparece en la pantalla de escritura o en Ajustes → Escribir desde el celular.",
                 "7 fondos nuevos: Cordillera, Estrellas, Telar, Prisma, Nebulosa, Puntos y Lluvia del sur.",
                 "8 colores nuevos: Celeste, Turquesa, Lima, Coral, Magenta, Plata, Vino y Ámbar."
             )
         ),
         ReleaseNote(
             version = "1.3.0",
-            title = "Chanta IPTV: nuevo nombre, fondos a tu color y más control",
+            title = "Lonco IPTV: nuevo nombre, fondos a tu color y más control",
             items = listOf(
-                "La app ahora se llama Chanta IPTV, con un nuevo logo de lonco mapuche en el ícono y el banner. Tus listas, favoritos y progreso se conservan.",
+                "La app ahora se llama Lonco IPTV, con un nuevo logo de lonco mapuche en el ícono y el banner. Tus listas, favoritos y progreso se conservan.",
                 "Actualizaciones desde la app: revisa GitHub al abrirse (o al pulsar Buscar actualización en Ajustes), te avisa en Inicio y en Ajustes → Actualizaciones, descarga el APK y abre el instalador de Android. Puedes desactivar las actualizaciones automáticas.",
                 "La interfaz recuerda la categoría, sección, filtro Favoritos, scroll y foco donde estabas al volver del reproductor, del detalle de serie, de la búsqueda o de otra sección.",
                 "Favoritos como acceso rápido: pestañas Todos / Canales / Películas / Series, fila de Favoritos en Inicio, botón de favorito en el detalle de serie y filtro ♥ Favoritos en Películas y Series.",

@@ -99,12 +99,12 @@ fun Sidebar(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_lonco),
-                    contentDescription = "Chanta IPTV",
+                    contentDescription = "Lonco IPTV",
                     modifier = Modifier.fillMaxSize()
                 )
             }
             Column {
-                Text("CHANTA", style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Text("LONCO", style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 Text("IPTV", style = MaterialTheme.typography.labelSmall, color = Lumo.Accent, letterSpacing = 3.sp)
             }
         }

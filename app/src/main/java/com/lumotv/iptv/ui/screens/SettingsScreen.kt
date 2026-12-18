@@ -517,7 +517,7 @@ fun SettingsScreen(
                         "Descargando actualización… $pct %"
                     }
                     is UpdateState.ReadyToInstall -> "Descarga lista. Pulsa Instalar y confirma en Android."
-                    is UpdateState.NeedsPermission -> "Permite instalar apps desconocidas para Chanta IPTV y vuelve aquí."
+                    is UpdateState.NeedsPermission -> "Permite instalar apps desconocidas para Lonco IPTV y vuelve aquí."
                     is UpdateState.Failed -> st.message
                 }
                 Text(
@@ -588,10 +588,10 @@ fun SettingsScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("Acerca de Chanta IPTV", style = MaterialTheme.typography.titleMedium)
+                Text("Acerca de Lonco IPTV", style = MaterialTheme.typography.titleMedium)
                 Text("Cliente IPTV para Android TV / Google TV · versión $CURRENT_VERSION", style = MaterialTheme.typography.bodyMedium)
                 Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (Media3): HLS / TS / MP4 · Solo streaming directo HTTP/HTTPS, sin P2P", style = MaterialTheme.typography.bodySmall)
-                Text("Chanta IPTV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
+                Text("Lonco IPTV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
                 Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
                 TvButton(
                     "Ver novedades",

@@ -70,7 +70,7 @@ def main():
                 '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
                 '    android:width="{w}dp"\n    android:height="{h}dp"\n'
                 '    android:viewportWidth="108"\n    android:viewportHeight="108">\n')
-        icon = (head.format(comment="<!-- Logo de Chanta IPTV: lonco mapuche con trarilonko y makuñ. Generado desde scripts/logo/art.py -->", w=108, h=108)
+        icon = (head.format(comment="<!-- Logo de Lonco IPTV: lonco mapuche con trarilonko y makuñ. Generado desde scripts/logo/art.py -->", w=108, h=108)
                 + vec_layers(ICON_BG) + "\n" + vec_layers(LONCO) + "\n" + vec_layers(ICON_CLIP_RING) + "\n</vector>\n")
         (res / "drawable" / "ic_launcher.xml").write_text(icon)
         mark = (head.format(comment="<!-- Lonco sin fondo, para mostrar junto al nombre. Generado desde scripts/logo/art.py -->", w=108, h=108)

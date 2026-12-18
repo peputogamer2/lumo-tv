@@ -1,4 +1,4 @@
-# Listas recomendadas para Chanta IPTV
+# Listas recomendadas para Lonco IPTV
 
 Listas públicas y gratuitas (fuentes abiertas: iptv-org y Free-TV) probadas al 18-12-2026.
 Copia la URL y pégala en **Lista M3U** dentro de la app.
@@ -17,7 +17,7 @@ Copia la URL y pégala en **Lista M3U** dentro de la app.
 
 ## Cómo cargarlas
 
-1. **Chanta IPTV -> Lista M3U** -> nombre (ej. `iptv-org Chile`) -> pegar la URL.
+1. **Lonco IPTV -> Lista M3U** -> nombre (ej. `iptv-org Chile`) -> pegar la URL.
 2. Si es incómodo escribir con el control, en el teclado de pantalla aparece `http://IP_DEL_TV:8787`:
    ábrelo desde el celular en la misma Wi-Fi, pega la URL, **Enviar a la TV** y luego **Cargar**.
 3. Espera **Cargando lista...** y entra a **TV en vivo -> Chile** (o la categoría que quieras) -> OK.
@@ -27,4 +27,4 @@ Copia la URL y pégala en **Lista M3U** dentro de la app.
 
 - Los canales gratuitos se caen o geobloquean a ratos.
 - Las URLs de GitHub son fijas: la lista se actualiza sola cuando el repositorio la actualiza.
-- Para canales premium de pago (deportes, PPV) se usa **Xtream Codes** (servidor + usuario + clave).
+- Si tu proveedor **con licencia** te entrega datos **Xtream Codes** (servidor + usuario + clave), cárgalos en **Xtream Codes** dentro de la app. Lonco IPTV no incluye ni recomienda proveedores de pago.

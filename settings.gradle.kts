@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ChantaIPTV"
+rootProject.name = "LoncoIPTV"
 include(":app")

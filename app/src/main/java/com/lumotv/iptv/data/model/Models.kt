@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 import java.util.UUID
 
-const val DEFAULT_USER_AGENT = "ChantaIPTV/1.0 (Android TV)"
+const val DEFAULT_USER_AGENT = "LoncoIPTV/1.0 (Android TV)"
 
 enum class MediaKind { LIVE, MOVIE, SERIES, EPISODE }
 

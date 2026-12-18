@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Banner Android TV de Chanta IPTV: lonco mapuche + logotipo. -->
+<!-- Banner Android TV de Lonco IPTV: lonco mapuche + logotipo. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp"
     android:height="180dp"
@@ -168,49 +168,42 @@
             android:pathData="M51,75.4C52.6,76.2 55.4,76.2 57,75.4C56,76.8 52,76.8 51,75.4Z" />
     </group>
 
-    <!-- CHANTA -->
+    <!-- LONCO -->
     <path
         android:strokeColor="#F4F7FF"
         android:strokeWidth="6.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000"
-        android:pathData="M170.5,57.5C162,50.5 152.5,56 152.5,70C152.5,84 162,89.5 170.5,82.5" />
+        android:pathData="M154,54V86H170" />
     <path
         android:strokeColor="#F4F7FF"
         android:strokeWidth="6.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000"
-        android:pathData="M180.5,54V86M198,54V86M180.5,70H198" />
+        android:pathData="M187,54C181.8,54 177.5,61.2 177.5,70C177.5,78.8 181.8,86 187,86C192.2,86 196.5,78.8 196.5,70C196.5,61.2 192.2,54 187,54Z" />
     <path
         android:strokeColor="#F4F7FF"
         android:strokeWidth="6.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000"
-        android:pathData="M206.5,86L214.8,54L223.1,86M209.6,75H220" />
+        android:pathData="M205,86V54L223,86V54" />
     <path
         android:strokeColor="#F4F7FF"
         android:strokeWidth="6.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000"
-        android:pathData="M233,86V54L251,86V54" />
+        android:pathData="M250,57.5C241.5,50.5 232,56 232,70C232,84 241.5,89.5 250,82.5" />
     <path
         android:strokeColor="#F4F7FF"
         android:strokeWidth="6.4"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000"
-        android:pathData="M259,54H278M268.5,54V86" />
-    <path
-        android:strokeColor="#F4F7FF"
-        android:strokeWidth="6.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000"
-        android:pathData="M286.5,86L294.8,54L303.1,86M289.6,75H300" />
+        android:pathData="M268,54C262.8,54 258.5,61.2 258.5,70C258.5,78.8 262.8,86 268,86C273.2,86 277.5,78.8 277.5,70C277.5,61.2 273.2,54 268,54Z" />
 
     <!-- IPTV -->
     <path

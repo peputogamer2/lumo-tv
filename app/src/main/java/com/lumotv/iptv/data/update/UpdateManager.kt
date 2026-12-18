@@ -55,7 +55,7 @@ sealed interface UpdateState {
     /** APK descargado; ya se abrió el instalador o está listo para abrirlo de nuevo. */
     data class ReadyToInstall(val release: AppRelease, val apkPath: String) : UpdateState
 
-    /** Falta permitir "instalar apps desconocidas" para Chanta IPTV; se abrió la pantalla de Ajustes. */
+    /** Falta permitir "instalar apps desconocidas" para Lonco IPTV; se abrió la pantalla de Ajustes. */
     data class NeedsPermission(val release: AppRelease, val apkPath: String) : UpdateState
 
     /** Falló la consulta o la descarga. [manual] indica si el usuario lo pidió desde Ajustes. */
@@ -379,7 +379,7 @@ class UpdateManager(context: Context) {
 
     private fun apkFileFor(release: AppRelease): File {
         val safeVersion = release.versionName.replace(NON_SAFE_FILE_CHARS, "_")
-        return File(updatesDir(), "chanta-iptv-$safeVersion.apk")
+        return File(updatesDir(), "lonco-iptv-$safeVersion.apk")
     }
 
     private fun canInstallPackages(): Boolean =
