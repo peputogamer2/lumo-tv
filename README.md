@@ -50,7 +50,7 @@ Listas públicas y gratuitas que ya vienen probadas, listas para pegar en **List
 - **iptv-org Español** (2472 canales en español): `https://iptv-org.github.io/iptv/languages/spa.m3u`
 - **Free-TV/IPTV** (~2190 canales internacionales): `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8`
 
-Más opciones (Pluto TV ES/MX y la lista global de iptv-org) y pasos detallados en [docs/LISTAS.md](docs/LISTAS.md).
+Más opciones (la lista global de iptv-org) y pasos detallados en [docs/LISTAS.md](docs/LISTAS.md).
 
 ## Compilar
 

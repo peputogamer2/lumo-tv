@@ -1,6 +1,6 @@
 # Listas recomendadas para Lumo TV
 
-Listas públicas y gratuitas (fuentes abiertas: iptv-org, Free-TV y Pluto TV) probadas al 18-12-2026.
+Listas públicas y gratuitas (fuentes abiertas: iptv-org y Free-TV) probadas al 18-12-2026.
 Copia la URL y pégala en **Lista M3U** dentro de la app.
 
 ## Recomendadas
@@ -10,13 +10,6 @@ Copia la URL y pégala en **Lista M3U** dentro de la app.
 | iptv-org Chile | `https://iptv-org.github.io/iptv/countries/cl.m3u` | 221 canales chilenos | Liviana y estable (46 KB) |
 | iptv-org Español | `https://iptv-org.github.io/iptv/languages/spa.m3u` | 2472 canales en español | 3/5 streams probados OK |
 | Free-TV/IPTV | `https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8` | ~2190 canales internacionales | 4/5 streams probados OK |
-
-## Pluto TV (canales FAST oficiales, gratuitos)
-
-| Nombre | URL | Canales |
-|---|---|---|
-| Pluto TV ES | `https://raw.githubusercontent.com/JMigue85/IPTV-SV/refs/heads/main/PlutoTV.ES.m3u` | 129 |
-| Pluto TV MX | `https://raw.githubusercontent.com/JMigue85/IPTV-SV/refs/heads/main/PlutoTV.MX.m3u` | 183 |
 
 ## Pesada (mejor evitar en TV)
 
