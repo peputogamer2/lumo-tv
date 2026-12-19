@@ -303,6 +303,70 @@ data class ClockSettings(
     }
 }
 
+/**
+ * Adelantar/retroceder en películas y series: cuánto salta cada pulsación de ◀ ▶ y si al
+ * mantener apretado el salto crece (más rápido cuanto más tiempo se mantiene).
+ */
+data class SeekSettings(
+    val stepSec: Int = DEFAULT_STEP,
+    val accelerate: Boolean = true
+) {
+    fun encode(): String = "step=$stepSec;accel=${if (accelerate) 1 else 0}"
+
+    /**
+     * Tamaño del salto (en segundos) para el paso número [tick] mientras se mantiene apretado.
+     * Sin aceleración es siempre [stepSec]; con aceleración crece por etapas hasta ×12,
+     * con tope de 10 minutos por paso (o el propio salto, si es mayor).
+     */
+    fun holdStepSec(tick: Int): Int {
+        if (!accelerate) return stepSec
+        val mult = when {
+            tick < 3 -> 1.0
+            tick < 6 -> 1.5
+            tick < 10 -> 2.0
+            tick < 15 -> 3.0
+            tick < 21 -> 4.5
+            tick < 28 -> 6.0
+            tick < 37 -> 9.0
+            else -> 12.0
+        }
+        val cap = maxOf(stepSec, 600)
+        return (stepSec * mult).toInt().coerceIn(1, cap)
+    }
+
+    companion object {
+        const val DEFAULT_STEP = 10
+        val STEPS = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300)
+
+        fun label(sec: Int): String = when {
+            sec < 60 -> "$sec s"
+            sec % 60 == 0 -> "${sec / 60} min"
+            else -> "${sec / 60} min ${sec % 60} s"
+        }
+
+        /** Siguiente salto de la lista (dir = +1/-1), sin dar la vuelta. */
+        fun stepAfter(current: Int, dir: Int): Int {
+            val i = STEPS.indexOfFirst { it >= current }.let { if (it < 0) STEPS.lastIndex else it }
+            val exact = STEPS.getOrNull(i) == current
+            val next = when {
+                dir > 0 -> if (exact) i + 1 else i
+                else -> i - 1
+            }
+            return STEPS[next.coerceIn(0, STEPS.lastIndex)]
+        }
+
+        fun decode(raw: String?): SeekSettings {
+            if (raw.isNullOrBlank()) return SeekSettings()
+            val map = raw.split(';').mapNotNull { part ->
+                val eq = part.indexOf('=')
+                if (eq <= 0) null else part.substring(0, eq) to part.substring(eq + 1)
+            }.toMap()
+            val step = map["step"]?.toIntOrNull()?.coerceIn(STEPS.first(), STEPS.last()) ?: DEFAULT_STEP
+            return SeekSettings(step, map["accel"] != "0")
+        }
+    }
+}
+
 /** Avanza al siguiente valor de un enum (circular). */
 inline fun <reified T : Enum<T>> T.cycle(dir: Int): T {
     val all = enumValues<T>()

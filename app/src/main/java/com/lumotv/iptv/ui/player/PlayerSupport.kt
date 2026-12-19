@@ -118,6 +118,11 @@ import java.util.Locale
 
 // Utilidades del reproductor: formatos de hora, proporciones, pistas de audio/subtítulos, íconos y teclas numéricas.
 
+/** Espera tras soltar ◀ ▶ antes de saltar de verdad (permite sumar varios toques). */
+internal const val SEEK_COMMIT_DELAY_MS = 700L
+/** Cuánto hay que mantener ◀ ▶ para que empiece la repetición. */
+internal const val SEEK_HOLD_START_MS = 450L
+
 internal enum class Overlay { NONE, INFO, CHANNELS, TRACKS, SYNOPSIS, SUBSTYLE }
 
 internal fun alternateLiveUrl(url: String): String? {

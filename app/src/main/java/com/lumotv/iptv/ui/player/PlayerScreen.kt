@@ -108,6 +108,7 @@ import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.DEFAULT_USER_AGENT
 import com.lumotv.iptv.data.model.EpgNowNext
 import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.data.model.SeekSettings
 import com.lumotv.iptv.data.model.TrackCandidate
 import com.lumotv.iptv.data.model.TrackMemoryRules
 import com.lumotv.iptv.data.model.TrackPick
@@ -148,6 +149,7 @@ fun PlayerScreen(
     val scope = rememberCoroutineScope()
     val favorites by repo.favorites.collectAsStateWithLifecycle()
     val subtitleStyle by repo.viewer.subtitleStyle.collectAsStateWithLifecycle()
+    val seekSettings by repo.viewer.seek.collectAsStateWithLifecycle()
 
     val exo = remember { ExoPlayer.Builder(context).build() }
     DisposableEffect(exo) {
@@ -187,6 +189,13 @@ fun PlayerScreen(
     var seekFrac by remember(route) { mutableStateOf<Float?>(null) }
     var seekWasPlaying by remember(route) { mutableStateOf(true) }
     var lastPreviewSeekAt by remember(route) { mutableStateOf(0L) }
+    // Toques seguidos se suman: el salto real se hace un momento después de soltar.
+    var seekCommitJob by remember(route) { mutableStateOf<Job?>(null) }
+    var seekAccumMs by remember(route) { mutableStateOf(0L) }
+    // Vista previa "persiguiendo" el destino: una búsqueda a la vez; al aparecer su imagen se
+    // pide la siguiente posición. Así se van viendo los cuadros en vez de quedar congelado.
+    var previewInFlight by remember(route) { mutableStateOf(false) }
+    var previewSeekedTo by remember(route) { mutableStateOf(-1L) }
     // La proporción elegida se conserva al cambiar de canal dentro del reproductor
     // (remember sin key) y vuelve a Ajustar al salir y entrar de nuevo.
     var aspectPreset by remember { mutableStateOf(AspectPreset.FIT) }
@@ -247,21 +256,56 @@ fun PlayerScreen(
         retryJob = null
     }
 
+    /** Pide la imagen del punto actual de la vista previa si no hay otra búsqueda en curso. */
+    fun requestPreviewSeek() {
+        val target = seekTarget ?: return
+        val now = System.currentTimeMillis()
+        // Si la anterior no respondió en 1,5 s (red lenta), se pide igual la nueva posición.
+        if (previewInFlight && now - lastPreviewSeekAt < 1_500L) return
+        if (target == previewSeekedTo && !previewInFlight) return
+        previewInFlight = true
+        previewSeekedTo = target
+        lastPreviewSeekAt = now
+        runCatching { exo.seekTo(target) }
+    }
+
+    /** Salto exacto al punto elegido y se retoma la reproducción si estaba andando. */
+    fun commitSeek() {
+        seekCommitJob?.cancel()
+        seekCommitJob = null
+        val target = seekTarget ?: return
+        seekTarget = null
+        seekAccumMs = 0L
+        previewInFlight = false
+        previewSeekedTo = -1L
+        runCatching {
+            exo.setSeekParameters(SeekParameters.DEFAULT)
+            exo.seekTo(target)
+            exo.playWhenReady = seekWasPlaying
+        }
+        isPlaying = seekWasPlaying
+    }
+
+    /** Corta el salto y lo aplica de inmediato (salir, abrir menús, errores). */
     fun stopSeekHold() {
         seekHoldJob?.cancel()
         seekHoldJob = null
         seekHoldDir = 0
         seekHeldKey = null
-        // Al soltar: salto exacto al punto elegido y se retoma la reproducción si estaba andando.
-        val target = seekTarget
-        if (target != null) {
-            seekTarget = null
-            runCatching {
-                exo.setSeekParameters(SeekParameters.DEFAULT)
-                exo.seekTo(target)
-                exo.playWhenReady = seekWasPlaying
-            }
-            isPlaying = seekWasPlaying
+        commitSeek()
+    }
+
+    /** Al soltar ◀ ▶: espera un momento por si viene otro toque, y recién ahí salta. */
+    fun releaseSeekHold() {
+        seekHoldJob?.cancel()
+        seekHoldJob = null
+        seekHoldDir = 0
+        seekHeldKey = null
+        if (seekTarget == null) return
+        seekCommitJob?.cancel()
+        seekCommitJob = scope.launch {
+            delay(SEEK_COMMIT_DELAY_MS)
+            commitSeek()
         }
     }
 
@@ -448,10 +492,22 @@ fun PlayerScreen(
                 if (state == Player.STATE_ENDED && !live) {
                     saveVodProgress()
                 }
+                if (state == Player.STATE_READY && seekTarget != null && previewInFlight) {
+                    previewInFlight = false
+                    requestPreviewSeek()
+                }
             }
 
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onRenderedFirstFrame() {
+                // Llegó la imagen de la última búsqueda de vista previa: pedir la siguiente.
+                if (seekTarget != null) {
+                    previewInFlight = false
+                    requestPreviewSeek()
+                }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -657,29 +713,32 @@ fun PlayerScreen(
         saveVodProgress()
     }
 
-    /** Aplica un salto de ±deltaMs y muestra cuánto se acumuló mientras se mantiene apretado. */
-    fun applySeek(dir: Int, deltaMs: Long, totalMs: Long) {
+    /** Mueve el destino ±deltaMs, actualiza la vista previa y muestra cuánto se acumuló. */
+    fun applySeek(dir: Int, deltaMs: Long) {
         val dur = exo.duration.takeIf { it > 0 && it != C.TIME_UNSET }
         if (seekTarget == null) {
-            // Primer salto de esta pulsación: pausa y modo «fotograma clave» para la vista previa.
+            // Primer salto: pausa y modo «fotograma clave» (rápido de cargar) para la vista previa.
             seekWasPlaying = exo.playWhenReady
             runCatching {
                 exo.playWhenReady = false
                 exo.setSeekParameters(SeekParameters.CLOSEST_SYNC)
             }
             seekTarget = exo.currentPosition.coerceAtLeast(0L)
+            seekAccumMs = 0L
+            previewInFlight = false
+            previewSeekedTo = -1L
             lastPreviewSeekAt = 0L
         }
-        val target = ((seekTarget ?: 0L) + dir * deltaMs).coerceIn(0L, dur ?: Long.MAX_VALUE)
+        seekCommitJob?.cancel()
+        seekCommitJob = null
+        val from = seekTarget ?: 0L
+        val target = (from + dir * deltaMs).coerceIn(0L, dur ?: Long.MAX_VALUE)
         seekTarget = target
-        // No saturar la red: como máximo una búsqueda de vista previa cada ~250 ms.
-        val now = System.currentTimeMillis()
-        if (now - lastPreviewSeekAt >= 250L) {
-            lastPreviewSeekAt = now
-            runCatching { exo.seekTo(target) }
-        }
-        val secs = (totalMs / 1000L).coerceAtLeast(1L)
-        val label = if (dir > 0) "Adelantando +$secs s" else "Retrocediendo −$secs s"
+        seekAccumMs += target - from
+        requestPreviewSeek()
+        val accumSec = kotlin.math.abs(seekAccumMs) / 1000L
+        val amount = SeekSettings.label(accumSec.toInt().coerceAtLeast(0))
+        val label = if (seekAccumMs >= 0) "Adelantando +$amount" else "Retrocediendo −$amount"
         // Muestra también dónde vas a quedar (p. ej. «→ 42:10 / 1:48:30») y una barra de progreso.
         seekFrac = dur?.let { (target.toFloat() / it).coerceIn(0f, 1f) }
         seekHint = if (dur != null) "$label  →  ${formatTime(target)} / ${formatTime(dur)}" else label
@@ -687,39 +746,29 @@ fun PlayerScreen(
     }
 
     /**
-     * Mantener apretado ◀ ▶ (o ⏪ ⏩) en VOD: el primer salto es de 10 s y, si se sigue
-     * apretando, cada paso es más grande y más seguido (acumulativo hasta 120 s por paso).
-     * Al soltar la tecla (KeyUp) se detiene.
+     * ◀ ▶ (o ⏪ ⏩) en VOD: cada toque salta exactamente lo configurado en Ajustes (10 s por
+     * defecto) y los toques seguidos se suman. Si se mantiene apretado, tras una pausa corta
+     * sigue saltando; con aceleración, cada vez más. Al soltar (KeyUp) se detiene.
      */
     fun startSeekHold(dir: Int, key: Key) {
         if (seekHoldJob?.isActive == true && seekHoldDir == dir && seekHeldKey == key) return
-        stopSeekHold()
+        seekHoldJob?.cancel()
         seekHoldDir = dir
         seekHeldKey = key
-        val firstStep = 10_000L
-        applySeek(dir, firstStep, firstStep)
+        val settings = seekSettings
+        applySeek(dir, settings.stepSec * 1000L)
         seekHoldJob = scope.launch {
+            // Como la repetición de teclas: un toque normal no alcanza a dar un segundo salto.
+            delay(SEEK_HOLD_START_MS)
             var tick = 0
-            var total = firstStep
             while (true) {
-                val (pauseMs, stepSeconds) = when {
-                    tick < 2 -> 140L to 10
-                    tick < 5 -> 125L to 15
-                    tick < 9 -> 110L to 20
-                    tick < 14 -> 95L to 30
-                    tick < 20 -> 80L to 45
-                    tick < 27 -> 70L to 60
-                    tick < 36 -> 60L to 90
-                    else -> 50L to 120
-                }
-                delay(pauseMs)
                 if (errorMessage != null || (isLive && !exo.isCurrentMediaItemSeekable)) {
                     stopSeekHold()
                     break
                 }
+                applySeek(dir, settings.holdStepSec(tick) * 1000L)
                 tick += 1
-                total += stepSeconds * 1000L
-                applySeek(dir, stepSeconds * 1000L, total)
+                delay(if (settings.accelerate) (170L - tick * 3L).coerceAtLeast(70L) else 200L)
             }
         }
     }
@@ -728,7 +777,7 @@ fun PlayerScreen(
         var handled = false
         // Al soltar ◀ ▶ / ⏪ ⏩ se detiene el salto acelerado.
         if (!folderPickerOpen && ev.type == KeyEventType.KeyUp && ev.key == seekHeldKey) {
-            stopSeekHold()
+            releaseSeekHold()
             handled = true
         }
         // Con el selector de carpetas abierto, el teclado lo atiende App.kt.

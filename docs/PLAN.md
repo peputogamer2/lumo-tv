@@ -1,5 +1,14 @@
 # Plan de trabajo — Lonco IPTV (antes Lumo TV)
 
+## v1.6.0 · Pruebas de aceptación
+
+- [ ] Abrir una película desde Películas, Inicio, Favoritos, Buscar y Carpetas muestra su ficha; Reproducir/Continuar con OK; Desde el inicio borra el progreso.
+- [ ] Un toque de ▶ en una película salta exactamente el salto configurado; tres toques seguidos suman tres saltos.
+- [ ] Mantener ▶: la imagen va cambiando mientras avanza; al soltar sigue desde ahí.
+- [ ] Ajustes: reloj y adelantar solo cambian tras OK; Atrás confirma sin salir de Ajustes.
+- [ ] Reloj en las cuatro esquinas y tres tamaños se ve integrado.
+- [ ] Valores por defecto (subtítulos) y Restablecer ajustes de la app funcionan; listas y favoritos quedan.
+
 ## v1.5.0 · Pruebas de aceptación
 
 - [ ] Elegir audio/subtítulos en una película, salir y volver: se conservan. En una serie, otro episodio usa los mismos (también apagados).

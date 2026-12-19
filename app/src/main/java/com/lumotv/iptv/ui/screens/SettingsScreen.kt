@@ -68,6 +68,7 @@ import com.lumotv.iptv.ui.components.TvButton
 import com.lumotv.iptv.ui.components.OptionStepper
 import com.lumotv.iptv.ui.components.SubtitleStyleEditor
 import com.lumotv.iptv.data.model.cycle
+import com.lumotv.iptv.data.model.SeekSettings
 import com.lumotv.iptv.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.widthIn
@@ -120,6 +121,7 @@ fun SettingsScreen(
     var showWhatsNew by remember { mutableStateOf(false) }
     val subtitleStyle by repo.viewer.subtitleStyle.collectAsStateWithLifecycle()
     val clock by repo.viewer.clock.collectAsStateWithLifecycle()
+    val seek by repo.viewer.seek.collectAsStateWithLifecycle()
     var showSubtitleEditor by remember { mutableStateOf(false) }
     var subtitleEditorSeen by remember { mutableStateOf(false) }
     val subtitleButtonFocus = remember { FocusRequester() }
@@ -455,27 +457,39 @@ fun SettingsScreen(
                     modifier = Modifier.padding(top = 10.dp)
                 )
                 Text(
-                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde. ◀ ▶ cambian cada opción.",
+                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde. OK para cambiar, ◀ ▶ elegir y Atrás para confirmar.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Lumo.TextSecondary
                 )
-                OptionStepper("Mostrar reloj", clock.mode.label, onStep = { d ->
+                OptionStepper("Mostrar reloj", clock.mode.label, confirmToEdit = true, onStep = { d ->
                     repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(mode = c.mode.cycle(d)) })
                 })
                 if (clock.mode != com.lumotv.iptv.data.model.ClockMode.OFF) {
-                    OptionStepper("Esquina", clock.corner.label, onStep = { d ->
+                    OptionStepper("Esquina", clock.corner.label, confirmToEdit = true, onStep = { d ->
                         repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(corner = c.corner.cycle(d)) })
                     })
-                    OptionStepper("Tamaño", clock.size.label, onStep = { d ->
+                    OptionStepper("Tamaño", clock.size.label, confirmToEdit = true, onStep = { d ->
                         repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(size = c.size.cycle(d)) })
                     })
-                    OptionStepper("Formato", if (clock.use24h) "24 horas (21:30)" else "12 horas (9:30 p. m.)", onStep = {
+                    OptionStepper("Formato", if (clock.use24h) "24 horas (21:30)" else "12 horas (9:30 p. m.)", confirmToEdit = true, onStep = {
                         repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(use24h = !c.use24h) })
                     })
-                    OptionStepper("Mostrar fecha", if (clock.showDate) "Sí" else "No", onStep = {
+                    OptionStepper("Mostrar fecha", if (clock.showDate) "Sí" else "No", confirmToEdit = true, onStep = {
                         repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(showDate = !c.showDate) })
                     })
                 }
+                Text(
+                    "ADELANTAR Y RETROCEDER",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Lumo.TextMuted,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+                OptionStepper("Salto por toque de ◀ ▶", SeekSettings.label(seek.stepSec), confirmToEdit = true, onStep = { d ->
+                    repo.viewer.setSeek(repo.viewer.seek.value.let { c -> c.copy(stepSec = SeekSettings.stepAfter(c.stepSec, d)) })
+                })
+                OptionStepper("Acelerar al mantener", if (seek.accelerate) "Sí" else "No", confirmToEdit = true, onStep = {
+                    repo.viewer.setSeek(repo.viewer.seek.value.let { c -> c.copy(accelerate = !c.accelerate) })
+                })
             }
         }
         item(key = "data-title") {
@@ -535,6 +549,25 @@ fun SettingsScreen(
                         primary = false
                     )
                 }
+                TvButton(
+                    if (confirmData == "settings") "¿Restablecer todo? OK otra vez" else "Restablecer ajustes de la app",
+                    {
+                        if (confirmData == "settings") {
+                            confirmData = null
+                            repo.resetAppSettings()
+                            updates.setAutoEnabled(true)
+                        } else {
+                            confirmData = "settings"
+                        }
+                    },
+                    icon = Icons.Rounded.Refresh,
+                    primary = false
+                )
+                Text(
+                    "Vuelve color, fondo, subtítulos, reloj, adelantar y pistas de audio/subtítulos recordadas a como venían. No borra listas, favoritos, carpetas ni progreso.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lumo.TextSecondary
+                )
                 if (progress.isNotEmpty()) {
                     Text(
                         "${progress.size} ${if (progress.size == 1) "título" else "títulos"} con progreso guardado",

@@ -82,6 +82,7 @@ import com.lumotv.iptv.ui.screens.HomeScreen
 import com.lumotv.iptv.ui.screens.LiveScreen
 import com.lumotv.iptv.ui.screens.SearchScreen
 import com.lumotv.iptv.ui.screens.SeriesDetailScreen
+import com.lumotv.iptv.ui.screens.MovieDetailScreen
 import com.lumotv.iptv.ui.screens.SettingsScreen
 import com.lumotv.iptv.ui.screens.TextInputScreen
 import com.lumotv.iptv.ui.screens.VodScreen
@@ -319,7 +320,9 @@ fun LumoApp(repo: CatalogRepository) {
     }
 
     fun play(ch: Channel, queue: List<Channel>, index: Int) {
-        push(Route.Player(ch, queue, index))
+        // Las películas pasan primero por su ficha (Reproducir/Continuar, favoritos, carpeta).
+        if (ch.kind == MediaKind.MOVIE) push(Route.MovieDetail(ch, queue, index))
+        else push(Route.Player(ch, queue, index))
     }
 
     fun openChannel(ch: Channel) {
@@ -332,7 +335,7 @@ fun LumoApp(repo: CatalogRepository) {
             MediaKind.MOVIE -> {
                 val list = catalog?.movies ?: emptyList()
                 val i = list.indexOfFirst { it.id == ch.id }
-                if (i >= 0) push(Route.Player(list[i], list, i)) else push(Route.Player(ch, listOf(ch), 0))
+                if (i >= 0) push(Route.MovieDetail(list[i], list, i)) else push(Route.MovieDetail(ch, listOf(ch), 0))
             }
             MediaKind.SERIES -> push(Route.SeriesDetail(ch))
             else -> push(Route.Player(ch, listOf(ch), 0))
@@ -420,7 +423,8 @@ fun LumoApp(repo: CatalogRepository) {
                     val rootRoute = stack.firstOrNull() ?: Route.Home
                     val categories = categoryNavs.getOrPut("${rootRoute::class.java.name}|$stateSourceId") { CategoryNavigation() }
                     // Oculta en la sección y también dentro del detalle de una serie abierta desde ahí.
-                    val hideSidebar = categories.expanded && (stack.size == 1 || current is Route.SeriesDetail)
+                    val hideSidebar = categories.expanded &&
+                        (stack.size == 1 || current is Route.SeriesDetail || current is Route.MovieDetail)
                     val clock by repo.viewer.clock.collectAsStateWithLifecycle()
                     Row(
                         Modifier
@@ -562,6 +566,18 @@ fun LumoApp(repo: CatalogRepository) {
                                         favoriteSections = favoriteSections,
                                         onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
                                         uiState = screenState.vod(stateSourceId, MediaKind.SERIES)
+                                    )
+                                    is Route.MovieDetail -> MovieDetailScreen(
+                                        movie = current.movie,
+                                        progress = progress[current.movie.id],
+                                        onPlay = { push(Route.Player(current.movie, current.queue, current.index)) },
+                                        onPlayFromStart = {
+                                            repo.clearProgress(current.movie.id)
+                                            push(Route.Player(current.movie, current.queue, current.index))
+                                        },
+                                        favorites = favorites,
+                                        onToggleFavorite = { repo.toggleFavorite(it) },
+                                        onAddToFolder = { folderPickerTarget = it }
                                     )
                                     is Route.SeriesDetail -> SeriesDetailScreen(
                                         series = current.series,

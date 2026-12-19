@@ -736,6 +736,19 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         }
     }
 
+    /**
+     * Restablece los ajustes de la app a los de fábrica: color, fondo, buscador de carpetas,
+     * subtítulos, reloj, adelantar y pistas recordadas. No toca listas, favoritos, carpetas
+     * ni el progreso de lo que estás viendo.
+     */
+    fun resetAppSettings() {
+        clearCustomBackground()
+        setPalette("menta")
+        setBackground("plano")
+        setSearchFolders(false)
+        viewer.resetAll()
+    }
+
     fun clearCustomBackground() {
         val old = _backgroundImagePath.value
         _backgroundImagePath.value = null

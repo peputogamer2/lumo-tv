@@ -2,6 +2,7 @@ package com.lumotv.iptv.data
 
 import android.content.Context
 import com.lumotv.iptv.data.model.ClockSettings
+import com.lumotv.iptv.data.model.SeekSettings
 import com.lumotv.iptv.data.model.SubtitleStyle
 import com.lumotv.iptv.data.model.TrackMemory
 import com.lumotv.iptv.data.model.TrackMemoryRules
@@ -23,6 +24,9 @@ class ViewerSettings(context: Context) {
     private val _clock = MutableStateFlow(ClockSettings.decode(prefs.getString(KEY_CLOCK, null)))
     val clock: StateFlow<ClockSettings> = _clock.asStateFlow()
 
+    private val _seek = MutableStateFlow(SeekSettings.decode(prefs.getString(KEY_SEEK, null)))
+    val seek: StateFlow<SeekSettings> = _seek.asStateFlow()
+
     private val trackMemory: LinkedHashMap<String, TrackMemory> by lazy {
         runCatching { TrackMemoryRules.decode(prefs.getString(KEY_TRACKS, null)) }.getOrDefault(LinkedHashMap())
     }
@@ -38,6 +42,22 @@ class ViewerSettings(context: Context) {
         if (settings == _clock.value) return
         _clock.value = settings
         prefs.edit().putString(KEY_CLOCK, settings.encode()).apply()
+    }
+
+    fun setSeek(settings: SeekSettings) {
+        if (settings == _seek.value) return
+        _seek.value = settings
+        prefs.edit().putString(KEY_SEEK, settings.encode()).apply()
+    }
+
+    /** Vuelve todo a los valores de fábrica, incluidas las pistas recordadas por título. */
+    @Synchronized
+    fun resetAll() {
+        _subtitleStyle.value = SubtitleStyle()
+        _clock.value = ClockSettings()
+        _seek.value = SeekSettings()
+        trackMemory.clear()
+        prefs.edit().clear().apply()
     }
 
     @Synchronized
@@ -58,6 +78,7 @@ class ViewerSettings(context: Context) {
         const val KEY_SUB_STYLE = "subtitle_style"
         const val KEY_CLOCK = "clock"
         const val KEY_TRACKS = "track_memory"
+        const val KEY_SEEK = "seek"
         const val MAX_TRACK_MEMORY = 400
     }
 }

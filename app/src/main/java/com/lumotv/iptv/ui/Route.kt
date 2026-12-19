@@ -9,6 +9,7 @@ sealed interface Route {
     data object Movies : Route
     data object Series : Route
     data class SeriesDetail(val series: Channel) : Route
+    data class MovieDetail(val movie: Channel, val queue: List<Channel>, val index: Int) : Route
     data object Favorites : Route
     data object Folders : Route
     data class FolderDetail(val folderId: String) : Route
@@ -29,7 +30,7 @@ data class TextInputRequest(
 fun Route.navSection(): String? = when (this) {
     Route.Home -> "home"
     Route.Live -> "live"
-    Route.Movies -> "movies"
+    Route.Movies, is Route.MovieDetail -> "movies"
     Route.Series, is Route.SeriesDetail -> "series"
     Route.Favorites -> "favorites"
     Route.Folders, is Route.FolderDetail -> "folders"

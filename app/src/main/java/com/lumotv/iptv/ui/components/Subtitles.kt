@@ -30,6 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -238,7 +242,9 @@ fun SubtitleStyleEditor(
         horizontalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         Column(Modifier.width(400.dp)) {
-            Text("Estilo de subtítulos", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Estilo de subtítulos", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            }
             Text(
                 "◀ ▶ cambiar · ▲ ▼ moverse · Atrás guardar y salir",
                 style = MaterialTheme.typography.bodySmall,
@@ -251,6 +257,15 @@ fun SubtitleStyleEditor(
                 contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                item {
+                    Row(
+                        Modifier.padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TvButton("Listo", onClose, primary = true)
+                        TvButton("Valores por defecto", { onChange(SubtitleStyle()) }, primary = false)
+                    }
+                }
                 items(options.size) { i ->
                     val opt = options[i]
                     OptionStepper(
@@ -260,15 +275,6 @@ fun SubtitleStyleEditor(
                         focusRequester = if (i == 0) firstFocus else null,
                         onStep = { dir -> onChange(opt.change(current(), dir).normalized()) }
                     )
-                }
-                item {
-                    Row(
-                        Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TvButton("Listo", onClose, primary = true)
-                        TvButton("Restablecer", { onChange(SubtitleStyle()) }, primary = false)
-                    }
                 }
             }
         }
@@ -320,35 +326,76 @@ fun SubtitleStyleEditor(
     }
 }
 
-/** Fila de ajuste para D-pad: ◀ ▶ cambian el valor y OK avanza al siguiente. */
+/**
+ * Fila de ajuste para D-pad. Por defecto ◀ ▶ cambian el valor y OK avanza al siguiente.
+ * Con [confirmToEdit], pasar por encima no cambia nada: OK entra a editar, ◀ ▶ cambian y
+ * OK o Atrás confirman (el valor se guarda a medida que cambia).
+ */
 @Composable
 fun OptionStepper(
     label: String,
     value: String,
     swatch: Int? = null,
     focusRequester: FocusRequester? = null,
+    confirmToEdit: Boolean = false,
     onStep: (Int) -> Unit
 ) {
+    var editing by remember { mutableStateOf(false) }
+    // Atrás/OK actúan al soltar en Android: se tragan también el KeyUp de la tecla que cerró la edición.
+    var swallowUp by remember { mutableStateOf<Key?>(null) }
     FocusableSurface(
-        onClick = { onStep(1) },
+        onClick = { if (!confirmToEdit) onStep(1) },
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
+            .onFocusChanged { if (!it.isFocused) editing = false }
             .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyUp) {
+                    if (swallowUp != null && ev.key == swallowUp) {
+                        swallowUp = null
+                        return@onPreviewKeyEvent true
+                    }
+                    if (confirmToEdit && (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)) {
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (ev.key) {
-                    Key.DirectionLeft -> { onStep(-1); true }
-                    Key.DirectionRight -> { onStep(1); true }
+                if (!confirmToEdit) {
+                    return@onPreviewKeyEvent when (ev.key) {
+                        Key.DirectionLeft -> { onStep(-1); true }
+                        Key.DirectionRight -> { onStep(1); true }
+                        else -> false
+                    }
+                }
+                val ok = ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter
+                if (!editing) {
+                    if (ok) {
+                        editing = true
+                        swallowUp = ev.key
+                        true
+                    } else false
+                } else when {
+                    ev.key == Key.DirectionLeft -> { onStep(-1); true }
+                    ev.key == Key.DirectionRight -> { onStep(1); true }
+                    ok || ev.key == Key.Back || ev.key == Key.Escape -> {
+                        editing = false
+                        swallowUp = ev.key
+                        true
+                    }
+                    // Mientras se edita, ▲ ▼ no sacan el foco de la fila.
+                    ev.key == Key.DirectionUp || ev.key == Key.DirectionDown -> true
                     else -> false
                 }
             },
         shape = RoundedCornerShape(10.dp),
         focusedScale = 1.02f,
         background = Lumo.Surface,
-        focusedBackground = Lumo.SurfaceHigh,
+        focusedBackground = if (editing) Lumo.Accent.copy(alpha = 0.22f) else Lumo.SurfaceHigh,
         borderColor = Lumo.Accent,
         focusRequester = focusRequester
     ) { focused ->
+        val arrows = focused && (!confirmToEdit || editing)
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -362,7 +409,10 @@ fun OptionStepper(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (focused) Text("◀", style = MaterialTheme.typography.labelMedium, color = Lumo.Accent)
+            if (confirmToEdit && focused && !editing) {
+                Text("OK para cambiar", style = MaterialTheme.typography.labelSmall, color = Lumo.TextMuted)
+            }
+            if (arrows) Text("◀", style = MaterialTheme.typography.labelMedium, color = Lumo.Accent)
             if (swatch != null) {
                 Box(
                     Modifier
@@ -375,10 +425,10 @@ fun OptionStepper(
             Text(
                 value,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (focused) Lumo.Accent else Lumo.TextPrimary,
+                color = if (arrows) Lumo.Accent else Lumo.TextPrimary,
                 maxLines = 1
             )
-            if (focused) Text("▶", style = MaterialTheme.typography.labelMedium, color = Lumo.Accent)
+            if (arrows) Text("▶", style = MaterialTheme.typography.labelMedium, color = Lumo.Accent)
         }
     }
 }

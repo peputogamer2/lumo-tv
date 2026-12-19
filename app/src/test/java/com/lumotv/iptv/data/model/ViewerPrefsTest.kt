@@ -89,4 +89,29 @@ class ViewerPrefsTest {
         assertEquals(ClockMode.ALWAYS, ClockMode.NO_SIDEBAR.cycle(1))
         assertEquals(ClockMode.ALWAYS, ClockMode.OFF.cycle(-1))
     }
+
+    @Test
+    fun seekSettingsSteps() {
+        assertEquals(SeekSettings(), SeekSettings.decode(null))
+        val custom = SeekSettings(stepSec = 45, accelerate = false)
+        assertEquals(custom, SeekSettings.decode(custom.encode()))
+        assertEquals(15, SeekSettings.stepAfter(10, 1))
+        assertEquals(5, SeekSettings.stepAfter(10, -1))
+        assertEquals(1, SeekSettings.stepAfter(1, -1))
+        assertEquals(300, SeekSettings.stepAfter(300, 1))
+        assertEquals(10, SeekSettings.stepAfter(7, 1))
+        assertEquals("1 min 30 s", SeekSettings.label(90))
+        assertEquals("5 min", SeekSettings.label(300))
+    }
+
+    @Test
+    fun holdStepGrowsOnlyWithAcceleration() {
+        val accel = SeekSettings(stepSec = 10, accelerate = true)
+        assertEquals(10, accel.holdStepSec(0))
+        assertTrue(accel.holdStepSec(40) > accel.holdStepSec(5))
+        assertEquals(120, accel.holdStepSec(100))
+        val fixed = SeekSettings(stepSec = 30, accelerate = false)
+        assertEquals(30, fixed.holdStepSec(100))
+        assertEquals(600, SeekSettings(300, true).holdStepSec(100))
+    }
 }
