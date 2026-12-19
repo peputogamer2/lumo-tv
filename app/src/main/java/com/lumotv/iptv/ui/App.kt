@@ -1,5 +1,6 @@
 package com.lumotv.iptv.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -68,6 +69,8 @@ import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.CategoryNavigation
 import com.lumotv.iptv.ui.components.ClockBadge
 import com.lumotv.iptv.data.model.ClockMode
+import com.lumotv.iptv.data.model.ClockCorner
+import com.lumotv.iptv.ui.components.CLOCK_GAP
 import com.lumotv.iptv.ui.components.LocalCategories
 import com.lumotv.iptv.ui.components.Sidebar
 import com.lumotv.iptv.ui.components.TvButton
@@ -491,6 +494,25 @@ fun LumoApp(repo: CatalogRepository) {
                             }
                         }
                         Box(Modifier.weight(1f).fillMaxHeight()) {
+                            val showClock = when (clock.mode) {
+                                ClockMode.OFF -> false
+                                ClockMode.ALWAYS -> true
+                                ClockMode.NO_SIDEBAR -> hideSidebar
+                            }
+                            // El reloj tiene su propia franja: el contenido se corre lo justo para
+                            // que nunca quede nada debajo de él (arriba o abajo según la esquina).
+                            var clockHeight by remember { mutableStateOf(0.dp) }
+                            val clockTop = clock.corner == ClockCorner.TOP_RIGHT || clock.corner == ClockCorner.TOP_LEFT
+                            val reserve by animateDpAsState(
+                                targetValue = if (showClock && clockHeight > 0.dp) clockHeight + CLOCK_GAP else 0.dp,
+                                animationSpec = tween(240),
+                                label = "clockReserve"
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(top = if (clockTop) reserve else 0.dp, bottom = if (clockTop) 0.dp else reserve)
+                            ) {
                             CompositionLocalProvider(LocalCategories provides categories) {
                                 when (current) {
                                     Route.Home -> HomeScreen(
@@ -715,14 +737,10 @@ fun LumoApp(repo: CatalogRepository) {
                                     is Route.Player -> Unit
                                 }
                             }
+                            }
+                            ClockBadge(visible = showClock, settings = clock, onHeight = { clockHeight = it })
                         }
                     }
-                    val showClock = when (clock.mode) {
-                        ClockMode.OFF -> false
-                        ClockMode.ALWAYS -> true
-                        ClockMode.NO_SIDEBAR -> hideSidebar
-                    }
-                    ClockBadge(visible = showClock, settings = clock)
                 }
             }
         }

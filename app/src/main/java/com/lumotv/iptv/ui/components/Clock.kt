@@ -23,6 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import com.lumotv.iptv.data.model.ClockCorner
 import com.lumotv.iptv.data.model.ClockSettings
 import com.lumotv.iptv.data.model.ClockSize
@@ -31,6 +34,11 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** Margen del reloj al borde de la pantalla. */
+val CLOCK_EDGE = 10.dp
+/** Espacio entre la franja del reloj y el contenido. */
+val CLOCK_GAP = 2.dp
 
 private val esCL = Locale.forLanguageTag("es-CL")
 
@@ -56,7 +64,14 @@ fun clockDateText(now: Long = System.currentTimeMillis()): String =
  * La fecha va al lado, más tenue. Se actualiza al cambiar el minuto.
  */
 @Composable
-fun ClockBadge(visible: Boolean, settings: ClockSettings, modifier: Modifier = Modifier) {
+fun ClockBadge(
+    visible: Boolean,
+    settings: ClockSettings,
+    modifier: Modifier = Modifier,
+    /** Alto de la franja que ocupa (pastilla + margen), para que el contenido le haga espacio. */
+    onHeight: (Dp) -> Unit = {}
+) {
+    val density = LocalDensity.current
     val alignment = when (settings.corner) {
         ClockCorner.TOP_RIGHT -> Alignment.TopEnd
         ClockCorner.TOP_LEFT -> Alignment.TopStart
@@ -72,7 +87,8 @@ fun ClockBadge(visible: Boolean, settings: ClockSettings, modifier: Modifier = M
             modifier = Modifier
                 .align(alignment)
                 .padding(horizontal = 18.dp)
-                .padding(top = if (top) 14.dp else 0.dp, bottom = if (top) 0.dp else 14.dp)
+                .padding(top = if (top) CLOCK_EDGE else 0.dp, bottom = if (top) 0.dp else CLOCK_EDGE)
+                .onSizeChanged { size -> onHeight(with(density) { size.height.toDp() } + CLOCK_EDGE) }
         ) {
             val now by produceState(System.currentTimeMillis()) {
                 while (true) {
