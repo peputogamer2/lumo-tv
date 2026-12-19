@@ -107,7 +107,7 @@ fun CatRow(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
-                    maxLines = if (focused) Int.MAX_VALUE else 2,
+                    maxLines = if (focused) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )

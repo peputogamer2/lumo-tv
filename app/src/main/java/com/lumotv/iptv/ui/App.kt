@@ -1,5 +1,11 @@
 package com.lumotv.iptv.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import android.app.Activity
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -438,7 +444,13 @@ fun LumoApp(repo: CatalogRepository) {
                                 }
                             }
                     ) {
-                        if (!categories.expanded) {
+                        // La barra principal se pliega con suavidad al entrar a las categorías
+                        // (más espacio para leer los nombres) y vuelve con ◀.
+                        AnimatedVisibility(
+                            visible = !categories.expanded,
+                            enter = expandHorizontally(tween(220)) + fadeIn(tween(220)),
+                            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160))
+                        ) {
                             Sidebar(
                                 current = current,
                                 onNavigate = { navigate(it) },

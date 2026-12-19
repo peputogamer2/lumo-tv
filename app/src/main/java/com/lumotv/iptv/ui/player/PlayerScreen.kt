@@ -63,6 +63,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -194,6 +196,7 @@ fun PlayerScreen(
     val rootFocus = remember { FocusRequester() }
     val infoFirstButton = remember { FocusRequester() }
     val timelineFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     var onTimeline by remember(channel.id, overlay) { mutableStateOf(false) }
     val channelListFocus = remember { FocusRequester() }
     val optionsFocus = remember { FocusRequester() }
@@ -737,7 +740,12 @@ fun PlayerScreen(
                             }
                             handled = true
                         } else if (ev.key == Key.DirectionUp) {
-                            if (!onTimeline) runCatching { timelineFocus.requestFocus() }
+                            // Si los botones ocupan dos filas, ▲ primero sube de fila; desde la
+                            // fila de arriba pasa a la barra de tiempo.
+                            if (!onTimeline) {
+                                val moved = runCatching { focusManager.moveFocus(FocusDirection.Up) }.getOrDefault(false)
+                                if (!moved) runCatching { timelineFocus.requestFocus() }
+                            }
                             handled = true
                         } else if (onTimeline && ev.key == Key.DirectionDown) {
                             runCatching { infoFirstButton.requestFocus() }

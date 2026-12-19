@@ -1,5 +1,7 @@
 package com.lumotv.iptv.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -49,7 +51,12 @@ internal fun CategoryColumn(content: @Composable ColumnScope.() -> Unit) {
     DisposableEffect(nav) { onDispose { nav?.reset() } }
     // Dejar al menos dos tercios del ancho para la guía o las portadas en TV.
     val wide = (LocalConfiguration.current.screenWidthDp * 0.29f).coerceIn(224f, 292f).dp
-    val width = if (nav?.expanded == true) wide else 190.dp
+    // Transición suave al ocultar/mostrar la barra principal.
+    val width by animateDpAsState(
+        targetValue = if (nav?.expanded == true) wide else 190.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "categoryWidth"
+    )
     Column(
         modifier = Modifier.width(width).fillMaxHeight().padding(start = 10.dp),
         content = content
