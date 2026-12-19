@@ -55,6 +55,9 @@ class CatalogRepository(private val context: Context, private val store: Playlis
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Estilo de subtítulos, reloj y pistas recordadas por título. */
+    val viewer = ViewerSettings(context)
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)

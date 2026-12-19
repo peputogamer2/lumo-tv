@@ -66,6 +66,8 @@ import com.lumotv.iptv.data.xtream.XtreamApi
 import com.lumotv.iptv.ui.components.FolderPickerOverlay
 import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.CategoryNavigation
+import com.lumotv.iptv.ui.components.ClockBadge
+import com.lumotv.iptv.data.model.ClockMode
 import com.lumotv.iptv.ui.components.LocalCategories
 import com.lumotv.iptv.ui.components.Sidebar
 import com.lumotv.iptv.ui.components.TvButton
@@ -151,6 +153,10 @@ fun LumoApp(repo: CatalogRepository) {
 
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
     val current = stack.lastOrNull() ?: Route.Home
+    // Estado de la barra lateral (oculta al entrar a las categorías) por sección raíz: sobrevive
+    // al reproductor y al detalle de serie, así al volver con Atrás sigue oculta. Solo vuelve con
+    // ◀ desde las categorías o al cambiar de sección desde la barra.
+    val categoryNavs = remember { HashMap<String, CategoryNavigation>() }
     var textRequest by remember { mutableStateOf<TextInputRequest?>(null) }
     // Canal/película/serie para el selector "Guardar en carpetas" (overlay por encima de todo).
     var folderPickerTarget by remember { mutableStateOf<Channel?>(null) }
@@ -169,6 +175,7 @@ fun LumoApp(repo: CatalogRepository) {
     val pendingBack = remember { arrayOfNulls<Job>(1) }
 
     fun navigate(route: Route) {
+        categoryNavs.clear()
         stack.clear()
         stack.add(route)
     }
@@ -410,7 +417,11 @@ fun LumoApp(repo: CatalogRepository) {
         else -> {
             LumoTheme {
                 LumoBackground {
-                    val categories = remember(current, stateSourceId) { CategoryNavigation() }
+                    val rootRoute = stack.firstOrNull() ?: Route.Home
+                    val categories = categoryNavs.getOrPut("${rootRoute::class.java.name}|$stateSourceId") { CategoryNavigation() }
+                    // Oculta en la sección y también dentro del detalle de una serie abierta desde ahí.
+                    val hideSidebar = categories.expanded && (stack.size == 1 || current is Route.SeriesDetail)
+                    val clock by repo.viewer.clock.collectAsStateWithLifecycle()
                     Row(
                         Modifier
                             .fillMaxSize()
@@ -433,7 +444,7 @@ fun LumoApp(repo: CatalogRepository) {
                                     }
                                     // En Inicio con pila 1, Atrás entra en la lógica de doble pulsación.
                                     Key.Back -> {
-                                        if (categories.expanded) {
+                                        if (hideSidebar && stack.size == 1) {
                                             // Primero vuelve la barra lateral; un segundo Atrás sale de la sección.
                                             categories.showMain()
                                             true
@@ -451,7 +462,7 @@ fun LumoApp(repo: CatalogRepository) {
                         // La barra principal se pliega con suavidad al entrar a las categorías
                         // (más espacio para leer los nombres) y vuelve con ◀.
                         AnimatedVisibility(
-                            visible = !categories.expanded,
+                            visible = !hideSidebar,
                             enter = expandHorizontally(tween(220)) + fadeIn(tween(220)),
                             exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160))
                         ) {
@@ -689,6 +700,12 @@ fun LumoApp(repo: CatalogRepository) {
                             }
                         }
                     }
+                    val showClock = when (clock.mode) {
+                        ClockMode.OFF -> false
+                        ClockMode.ALWAYS -> true
+                        ClockMode.NO_SIDEBAR -> hideSidebar
+                    }
+                    ClockBadge(visible = showClock, settings = clock)
                 }
             }
         }

@@ -1,0 +1,92 @@
+package com.lumotv.iptv.data.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewerPrefsTest {
+
+    @Test
+    fun subtitleStyleRoundTrip() {
+        val style = SubtitleStyle(
+            sizePct = 140, bottomPct = 20, offsetXPct = -6, textColor = 0xFFFFE14D.toInt(), bold = true,
+            font = SubtitleFont.SERIF, background = true, bgColor = 0xFF0E1A33.toInt(), bgOpacity = 70,
+            borderWidth = 5, borderColor = 0xFFB3261E.toInt(), shadow = false
+        )
+        assertEquals(style, SubtitleStyle.decode(style.encode()))
+    }
+
+    @Test
+    fun subtitleStyleDefaultsAndClamp() {
+        assertEquals(SubtitleStyle(), SubtitleStyle.decode(null))
+        assertEquals(SubtitleStyle(), SubtitleStyle.decode("basura"))
+        val clamped = SubtitleStyle.decode("size=999;bottom=-5;x=90;border=40;bgAlpha=300")
+        assertEquals(SubtitleStyle.SIZE_MAX, clamped.sizePct)
+        assertEquals(0, clamped.bottomPct)
+        assertEquals(SubtitleStyle.OFFSET_MAX, clamped.offsetXPct)
+        assertEquals(SubtitleStyle.BORDER_MAX, clamped.borderWidth)
+        assertEquals(100, clamped.bgOpacity)
+    }
+
+    @Test
+    fun colorStepIsCircular() {
+        val last = SubtitleColors.text.last().argb
+        assertEquals(SubtitleColors.text.first().argb, SubtitleColors.step(last, SubtitleColors.text, 1))
+        assertEquals(last, SubtitleColors.step(SubtitleColors.text.first().argb, SubtitleColors.text, -1))
+    }
+
+    @Test
+    fun keysGroupEpisodesBySeries() {
+        val a = TrackMemoryRules.keyFor(MediaKind.EPISODE, "src", "ep1", "77", "Serie")
+        val b = TrackMemoryRules.keyFor(MediaKind.EPISODE, "src", "ep2", "77", "Serie")
+        assertEquals(a, b)
+        assertEquals("m|mov", TrackMemoryRules.keyFor(MediaKind.MOVIE, "src", "mov", "", ""))
+        assertNull(TrackMemoryRules.keyFor(MediaKind.LIVE, "src", "ch", "", ""))
+    }
+
+    @Test
+    fun matchPrefersLanguageAndLabel() {
+        val cands = listOf(
+            TrackCandidate("en", "English"),
+            TrackCandidate("spa", "Español Latino"),
+            TrackCandidate("es", "Español (Forzados)")
+        )
+        assertEquals(1, TrackMemoryRules.match(TrackPick("es", "Español Latino", 0), cands))
+        // Mismo idioma con otro nombre: respeta si eran forzados o no.
+        assertEquals(2, TrackMemoryRules.match(TrackPick("es", "Forced", 0), cands))
+        assertEquals(1, TrackMemoryRules.match(TrackPick("es", "Castellano", 0), cands))
+        // Idioma que no existe en este episodio: no se cambia nada.
+        assertNull(TrackMemoryRules.match(TrackPick("fr", "Français", 0), cands))
+    }
+
+    @Test
+    fun matchFallsBackToPositionWithoutLanguages() {
+        val cands = listOf(TrackCandidate("", ""), TrackCandidate("", ""))
+        assertEquals(1, TrackMemoryRules.match(TrackPick("", "", 1), cands))
+        assertNull(TrackMemoryRules.match(TrackPick("", "", 5), cands))
+    }
+
+    @Test
+    fun trackMemoryRoundTrip() {
+        val map = linkedMapOf(
+            "s|src|77" to TrackMemory(TrackPick("es", "Lat\tino", 1), null, true),
+            "m|x" to TrackMemory(null, TrackPick("en", "", 0), false),
+            "m|empty" to TrackMemory()
+        )
+        val back = TrackMemoryRules.decode(TrackMemoryRules.encode(map))
+        assertEquals(2, back.size)
+        assertEquals(TrackPick("es", "Lat ino", 1), back["s|src|77"]?.audio)
+        assertTrue(back["s|src|77"]!!.textOff)
+        assertEquals(TrackPick("en", "", 0), back["m|x"]?.text)
+    }
+
+    @Test
+    fun clockRoundTrip() {
+        val c = ClockSettings(ClockMode.NO_SIDEBAR, ClockCorner.BOTTOM_LEFT, ClockSize.LARGE, showDate = true, use24h = false)
+        assertEquals(c, ClockSettings.decode(c.encode()))
+        assertEquals(ClockSettings(), ClockSettings.decode(""))
+        assertEquals(ClockMode.ALWAYS, ClockMode.NO_SIDEBAR.cycle(1))
+        assertEquals(ClockMode.ALWAYS, ClockMode.OFF.cycle(-1))
+    }
+}

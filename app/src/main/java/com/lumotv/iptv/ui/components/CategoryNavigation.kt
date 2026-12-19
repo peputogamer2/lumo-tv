@@ -48,7 +48,9 @@ internal val LocalCategories = staticCompositionLocalOf<CategoryNavigation?> { n
 @Composable
 internal fun CategoryColumn(content: @Composable ColumnScope.() -> Unit) {
     val nav = LocalCategories.current
-    DisposableEffect(nav) { onDispose { nav?.reset() } }
+    // Al salir (reproductor, detalle, otra sección) se olvida solo la fila enfocada: si la barra
+    // lateral estaba oculta sigue así al volver; navegar desde la barra crea un estado nuevo.
+    DisposableEffect(nav) { onDispose { nav?.lastRow = null } }
     // Dejar al menos dos tercios del ancho para la guía o las portadas en TV.
     val wide = (LocalConfiguration.current.screenWidthDp * 0.29f).coerceIn(224f, 292f).dp
     // Transición suave al ocultar/mostrar la barra principal.

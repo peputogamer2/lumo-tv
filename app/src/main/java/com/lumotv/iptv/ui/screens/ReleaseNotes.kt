@@ -1,7 +1,7 @@
 package com.lumotv.iptv.ui.screens
 
 /** Versión actual de Lonco IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
-const val CURRENT_VERSION = "1.4.0"
+const val CURRENT_VERSION = "1.5.0"
 
 /** Novedades de una versión. */
 data class ReleaseNote(
@@ -16,6 +16,18 @@ data class ReleaseNote(
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
+        ReleaseNote(
+            version = "1.5.0",
+            title = "Subtítulos a tu gusto, pistas recordadas y reloj en pantalla",
+            items = listOf(
+                "El audio y los subtítulos que elijas se recuerdan por película, y en las series valen para todos los episodios. También si los apagas.",
+                "Nuevo botón Estilo de subtítulos en el reproductor y en Ajustes: tamaño, altura, posición, fuente, negrita, colores del texto, borde y fondo, sombra y opacidad, con vista previa.",
+                "En TV en vivo, con los controles abiertos, ▲ ▼ siguen cambiando de canal.",
+                "Si escondiste la barra lateral, sigue escondida al volver de una película o una serie. Vuelve con ◀ desde las categorías.",
+                "Reloj opcional en una esquina (Ajustes → Reloj en pantalla): siempre o solo con la barra lateral escondida, con esquina, tamaño, formato y fecha.",
+                "Ajustes → Sobre nosotros."
+            )
+        ),
         ReleaseNote(
             version = "1.4.0",
             title = "Más espacio para explorar y controles más sencillos",

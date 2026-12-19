@@ -1,0 +1,310 @@
+package com.lumotv.iptv.data.model
+
+import java.util.Locale
+
+// Preferencias de visualización (sin Android, testeables en la JVM): estilo de subtítulos,
+// pistas de audio/subtítulos recordadas por película o serie, y reloj en pantalla.
+
+/** Tipografías disponibles para los subtítulos (todas vienen con Android). */
+enum class SubtitleFont(val id: String, val label: String) {
+    SISTEMA("sistema", "Predeterminada"),
+    CONDENSADA("condensada", "Condensada"),
+    LIGERA("ligera", "Ligera"),
+    SERIF("serif", "Serif (libro)"),
+    MONO("mono", "Monoespaciada"),
+    MANUSCRITA("manuscrita", "Manuscrita"),
+    CURSIVA("cursiva", "Cursiva");
+
+    companion object {
+        fun of(id: String?): SubtitleFont = entries.firstOrNull { it.id == id } ?: SISTEMA
+    }
+}
+
+/** Color con nombre para los selectores (ARGB opaco). */
+data class NamedColor(val name: String, val argb: Int)
+
+object SubtitleColors {
+    val text = listOf(
+        NamedColor("Blanco", 0xFFFFFFFF.toInt()),
+        NamedColor("Amarillo", 0xFFFFE14D.toInt()),
+        NamedColor("Crema", 0xFFFFF4D6.toInt()),
+        NamedColor("Cian", 0xFF5CE1FF.toInt()),
+        NamedColor("Verde", 0xFF7CFF8A.toInt()),
+        NamedColor("Rosa", 0xFFFF8AD8.toInt()),
+        NamedColor("Naranjo", 0xFFFFB04D.toInt()),
+        NamedColor("Gris claro", 0xFFD0D4DC.toInt()),
+        NamedColor("Negro", 0xFF000000.toInt())
+    )
+    val dark = listOf(
+        NamedColor("Negro", 0xFF000000.toInt()),
+        NamedColor("Gris oscuro", 0xFF2A2D34.toInt()),
+        NamedColor("Azul noche", 0xFF0E1A33.toInt()),
+        NamedColor("Café", 0xFF3A2414.toInt()),
+        NamedColor("Blanco", 0xFFFFFFFF.toInt()),
+        NamedColor("Amarillo", 0xFFFFE14D.toInt()),
+        NamedColor("Rojo", 0xFFB3261E.toInt()),
+        NamedColor("Azul", 0xFF1E4FB3.toInt())
+    )
+
+    fun nameOf(argb: Int, list: List<NamedColor>): String =
+        list.firstOrNull { it.argb == argb }?.name ?: "Personalizado"
+
+    /** Siguiente color de la lista (dir = +1/-1), circular. */
+    fun step(argb: Int, list: List<NamedColor>, dir: Int): Int {
+        val i = list.indexOfFirst { it.argb == argb }
+        val next = if (i < 0) 0 else Math.floorMod(i + dir, list.size)
+        return list[next].argb
+    }
+}
+
+/**
+ * Estilo de los subtítulos. Posiciones en % de la pantalla, tamaño en % del tamaño base.
+ * Se guarda como texto "clave=valor;…" (formato propio, tolerante a claves desconocidas).
+ */
+data class SubtitleStyle(
+    val sizePct: Int = 100,
+    val bottomPct: Int = 8,
+    val offsetXPct: Int = 0,
+    val textColor: Int = 0xFFFFFFFF.toInt(),
+    val bold: Boolean = false,
+    val font: SubtitleFont = SubtitleFont.SISTEMA,
+    val background: Boolean = false,
+    val bgColor: Int = 0xFF000000.toInt(),
+    val bgOpacity: Int = 60,
+    val borderWidth: Int = 3,
+    val borderColor: Int = 0xFF000000.toInt(),
+    val shadow: Boolean = true
+) {
+    fun normalized(): SubtitleStyle = copy(
+        sizePct = sizePct.coerceIn(SIZE_MIN, SIZE_MAX),
+        bottomPct = bottomPct.coerceIn(BOTTOM_MIN, BOTTOM_MAX),
+        offsetXPct = offsetXPct.coerceIn(-OFFSET_MAX, OFFSET_MAX),
+        bgOpacity = bgOpacity.coerceIn(0, 100),
+        borderWidth = borderWidth.coerceIn(0, BORDER_MAX)
+    )
+
+    fun encode(): String = buildString {
+        append("v=1")
+        append(";size=").append(sizePct)
+        append(";bottom=").append(bottomPct)
+        append(";x=").append(offsetXPct)
+        append(";color=").append(hex(textColor))
+        append(";bold=").append(if (bold) 1 else 0)
+        append(";font=").append(font.id)
+        append(";bg=").append(if (background) 1 else 0)
+        append(";bgColor=").append(hex(bgColor))
+        append(";bgAlpha=").append(bgOpacity)
+        append(";border=").append(borderWidth)
+        append(";borderColor=").append(hex(borderColor))
+        append(";shadow=").append(if (shadow) 1 else 0)
+    }
+
+    companion object {
+        const val SIZE_MIN = 50
+        const val SIZE_MAX = 250
+        const val BOTTOM_MIN = 0
+        const val BOTTOM_MAX = 80
+        const val OFFSET_MAX = 40
+        const val BORDER_MAX = 10
+
+        private fun hex(argb: Int): String = String.format(Locale.ROOT, "%08X", argb)
+
+        fun decode(raw: String?): SubtitleStyle {
+            if (raw.isNullOrBlank()) return SubtitleStyle()
+            val map = raw.split(';').mapNotNull { part ->
+                val eq = part.indexOf('=')
+                if (eq <= 0) null else part.substring(0, eq).trim() to part.substring(eq + 1).trim()
+            }.toMap()
+            val d = SubtitleStyle()
+            fun int(k: String, def: Int) = map[k]?.toIntOrNull() ?: def
+            fun color(k: String, def: Int) = map[k]?.toLongOrNull(16)?.toInt() ?: def
+            fun bool(k: String, def: Boolean) = map[k]?.let { it == "1" || it.equals("true", true) } ?: def
+            return SubtitleStyle(
+                sizePct = int("size", d.sizePct),
+                bottomPct = int("bottom", d.bottomPct),
+                offsetXPct = int("x", d.offsetXPct),
+                textColor = color("color", d.textColor),
+                bold = bool("bold", d.bold),
+                font = SubtitleFont.of(map["font"]),
+                background = bool("bg", d.background),
+                bgColor = color("bgColor", d.bgColor),
+                bgOpacity = int("bgAlpha", d.bgOpacity),
+                borderWidth = int("border", d.borderWidth),
+                borderColor = color("borderColor", d.borderColor),
+                shadow = bool("shadow", d.shadow)
+            ).normalized()
+        }
+    }
+}
+
+/** Pista elegida por el usuario, identificada de forma que sirva en otros episodios. */
+data class TrackPick(val language: String, val label: String, val ordinal: Int)
+
+/** Lo que se recuerda para una película o serie completa. */
+data class TrackMemory(
+    val audio: TrackPick? = null,
+    val text: TrackPick? = null,
+    val textOff: Boolean = false
+) {
+    val isEmpty: Boolean get() = audio == null && text == null && !textOff
+}
+
+/** Candidata para buscar la pista recordada en el contenido actual. */
+data class TrackCandidate(val language: String, val label: String)
+
+object TrackMemoryRules {
+    /** Película: su propio id. Episodio: la serie completa (vale para todos sus capítulos). En vivo: no se recuerda. */
+    fun keyFor(kind: MediaKind, sourceId: String, id: String, seriesId: String, seriesName: String): String? = when (kind) {
+        MediaKind.MOVIE -> "m|$id"
+        MediaKind.EPISODE -> when {
+            seriesId.isNotBlank() -> "s|$sourceId|$seriesId"
+            seriesName.isNotBlank() -> "s|$sourceId|n:${seriesName.trim().lowercase(Locale.ROOT)}"
+            else -> "m|$id"
+        }
+        else -> null
+    }
+
+    private fun baseLang(code: String): String =
+        code.trim().lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')
+
+    private val iso3to1 = mapOf(
+        "spa" to "es", "eng" to "en", "por" to "pt", "fra" to "fr", "fre" to "fr", "deu" to "de",
+        "ger" to "de", "ita" to "it", "jpn" to "ja", "zho" to "zh", "chi" to "zh", "kor" to "ko",
+        "rus" to "ru", "ara" to "ar", "nld" to "nl", "dut" to "nl", "pol" to "pl", "tur" to "tr"
+    )
+
+    private fun langKey(code: String): String {
+        val b = baseLang(code)
+        if (b.isEmpty() || b == "und" || b == "unknown" || b == "zxx" || b == "mul") return ""
+        return iso3to1[b] ?: b
+    }
+
+    private fun isForced(label: String): Boolean =
+        label.contains("forced", ignoreCase = true) || label.contains("forzad", ignoreCase = true)
+
+    /**
+     * Busca en [candidates] la pista que corresponde a [pick]: primero idioma + nombre
+     * iguales, luego mismo idioma (respetando si es "forzados"), y si el contenido no
+     * informa idiomas, la misma posición. Devuelve null si no hay una equivalente.
+     */
+    fun match(pick: TrackPick, candidates: List<TrackCandidate>): Int? {
+        if (candidates.isEmpty()) return null
+        val lang = langKey(pick.language)
+        val label = pick.label.trim()
+        candidates.indexOfFirst {
+            langKey(it.language) == lang && it.label.trim().equals(label, ignoreCase = true) && label.isNotEmpty()
+        }.takeIf { it >= 0 }?.let { return it }
+        if (lang.isNotEmpty()) {
+            val sameLang = candidates.indices.filter { langKey(candidates[it].language) == lang }
+            if (sameLang.isNotEmpty()) {
+                val forced = isForced(label)
+                return sameLang.firstOrNull { isForced(candidates[it].label) == forced } ?: sameLang.first()
+            }
+            return null
+        }
+        if (label.isNotEmpty()) {
+            candidates.indexOfFirst { it.label.trim().equals(label, ignoreCase = true) }
+                .takeIf { it >= 0 }?.let { return it }
+        }
+        val noLanguages = candidates.all { langKey(it.language).isEmpty() }
+        return if (noLanguages && pick.ordinal in candidates.indices) pick.ordinal else null
+    }
+
+    private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+
+    /** Una línea por título: clave, audio (idioma, nombre, posición), texto (ídem), apagados. */
+    fun encode(map: Map<String, TrackMemory>): String = buildString {
+        for ((key, m) in map) {
+            if (m.isEmpty) continue
+            append(clean(key)).append('\t')
+            append(clean(m.audio?.language.orEmpty())).append('\t')
+            append(clean(m.audio?.label.orEmpty())).append('\t')
+            append(m.audio?.ordinal ?: -1).append('\t')
+            append(clean(m.text?.language.orEmpty())).append('\t')
+            append(clean(m.text?.label.orEmpty())).append('\t')
+            append(m.text?.ordinal ?: -1).append('\t')
+            append(if (m.textOff) 1 else 0).append('\n')
+        }
+    }
+
+    fun decode(raw: String?): LinkedHashMap<String, TrackMemory> {
+        val out = LinkedHashMap<String, TrackMemory>()
+        if (raw.isNullOrEmpty()) return out
+        for (line in raw.split('\n')) {
+            val p = line.split('\t')
+            if (p.size < 8 || p[0].isBlank()) continue
+            val aOrd = p[3].toIntOrNull() ?: -1
+            val tOrd = p[6].toIntOrNull() ?: -1
+            val audio = if (aOrd >= 0) TrackPick(p[1], p[2], aOrd) else null
+            val text = if (tOrd >= 0) TrackPick(p[4], p[5], tOrd) else null
+            val m = TrackMemory(audio, text, p[7] == "1")
+            if (!m.isEmpty) out[p[0]] = m
+        }
+        return out
+    }
+}
+
+enum class ClockMode(val id: String, val label: String) {
+    OFF("off", "Desactivado"),
+    NO_SIDEBAR("nosidebar", "Solo sin barra lateral"),
+    ALWAYS("always", "Siempre");
+
+    companion object {
+        fun of(id: String?) = entries.firstOrNull { it.id == id } ?: OFF
+    }
+}
+
+enum class ClockCorner(val id: String, val label: String) {
+    TOP_RIGHT("tr", "Arriba a la derecha"),
+    TOP_LEFT("tl", "Arriba a la izquierda"),
+    BOTTOM_RIGHT("br", "Abajo a la derecha"),
+    BOTTOM_LEFT("bl", "Abajo a la izquierda");
+
+    companion object {
+        fun of(id: String?) = entries.firstOrNull { it.id == id } ?: TOP_RIGHT
+    }
+}
+
+enum class ClockSize(val id: String, val label: String) {
+    SMALL("s", "Pequeño"),
+    MEDIUM("m", "Mediano"),
+    LARGE("l", "Grande");
+
+    companion object {
+        fun of(id: String?) = entries.firstOrNull { it.id == id } ?: MEDIUM
+    }
+}
+
+/** Reloj discreto en una esquina de la interfaz. */
+data class ClockSettings(
+    val mode: ClockMode = ClockMode.OFF,
+    val corner: ClockCorner = ClockCorner.TOP_RIGHT,
+    val size: ClockSize = ClockSize.MEDIUM,
+    val showDate: Boolean = false,
+    val use24h: Boolean = true
+) {
+    fun encode(): String = "mode=${mode.id};corner=${corner.id};size=${size.id};date=${if (showDate) 1 else 0};h24=${if (use24h) 1 else 0}"
+
+    companion object {
+        fun decode(raw: String?): ClockSettings {
+            if (raw.isNullOrBlank()) return ClockSettings()
+            val map = raw.split(';').mapNotNull { part ->
+                val eq = part.indexOf('=')
+                if (eq <= 0) null else part.substring(0, eq) to part.substring(eq + 1)
+            }.toMap()
+            return ClockSettings(
+                mode = ClockMode.of(map["mode"]),
+                corner = ClockCorner.of(map["corner"]),
+                size = ClockSize.of(map["size"]),
+                showDate = map["date"] == "1",
+                use24h = map["h24"] != "0"
+            )
+        }
+    }
+}
+
+/** Avanza al siguiente valor de un enum (circular). */
+inline fun <reified T : Enum<T>> T.cycle(dir: Int): T {
+    val all = enumValues<T>()
+    return all[Math.floorMod(ordinal + dir, all.size)]
+}

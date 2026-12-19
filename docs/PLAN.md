@@ -1,5 +1,14 @@
 # Plan de trabajo — Lonco IPTV (antes Lumo TV)
 
+## v1.5.0 · Pruebas de aceptación
+
+- [ ] Elegir audio/subtítulos en una película, salir y volver: se conservan. En una serie, otro episodio usa los mismos (también apagados).
+- [ ] Estilo de subtítulos desde el OSD y desde Ajustes: cada opción cambia la vista previa y los subtítulos reales; Atrás guarda y vuelve.
+- [ ] TV en vivo con controles abiertos: ▲ ▼ cambian de canal y el menú sigue abierto.
+- [ ] Con la barra lateral escondida, entrar a una película/serie y volver: sigue escondida; ◀ desde categorías la muestra.
+- [ ] Reloj: Desactivado / Solo sin barra lateral / Siempre; esquina, tamaño, formato y fecha se aplican al momento.
+- [ ] Ajustes → Sobre nosotros muestra "Hecho por Mateo Zapata para la familia Zapata".
+
 ## v1.4.0 · Pruebas de aceptación
 
 - Elegir cada fondo y reiniciar. Verificar el estilo y el acento recuperados.

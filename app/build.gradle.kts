@@ -12,8 +12,8 @@ android {
         applicationId = "com.lumotv.iptv"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.0"
+        versionCode = 9
+        versionName = "1.5.0"
     }
 
     buildTypes {

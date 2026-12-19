@@ -94,6 +94,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -106,6 +108,12 @@ import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.DEFAULT_USER_AGENT
 import com.lumotv.iptv.data.model.EpgNowNext
 import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.data.model.TrackCandidate
+import com.lumotv.iptv.data.model.TrackMemoryRules
+import com.lumotv.iptv.data.model.TrackPick
+import com.lumotv.iptv.ui.components.BitmapCue
+import com.lumotv.iptv.ui.components.SubtitleLayer
+import com.lumotv.iptv.ui.components.SubtitleStyleEditor
 import com.lumotv.iptv.ui.Route
 import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.RemoteImage
@@ -139,6 +147,7 @@ fun PlayerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val favorites by repo.favorites.collectAsStateWithLifecycle()
+    val subtitleStyle by repo.viewer.subtitleStyle.collectAsStateWithLifecycle()
 
     val exo = remember { ExoPlayer.Builder(context).build() }
     DisposableEffect(exo) {
@@ -183,6 +192,12 @@ fun PlayerScreen(
     var aspectPreset by remember { mutableStateOf(AspectPreset.FIT) }
     // Pistas realmente presentes en el contenido actual (se actualizan en onTracksChanged).
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
+    // Subtítulos actuales: los dibuja la app con el estilo elegido (no el SubtitleView de Media3).
+    var cueText by remember { mutableStateOf("") }
+    var cueBitmaps by remember { mutableStateOf<List<BitmapCue>>(emptyList()) }
+    // Pistas recordadas ya aplicadas a este contenido ("id#prepareKey"), por tipo.
+    var audioAppliedFor by remember(route) { mutableStateOf<String?>(null) }
+    var textAppliedFor by remember(route) { mutableStateOf<String?>(null) }
     // Reintento automático tras un fallo: se cancela/valida ante zapping o reintento manual.
     var retryJob by remember(route) { mutableStateOf<Job?>(null) }
     // Última posición/duración conocida por canal: permite guardar el avance al cambiar de
@@ -255,7 +270,69 @@ fun PlayerScreen(
         onExit()
     }
 
+    /** Clave de memoria de pistas: la película, o la serie completa para los episodios. */
+    fun trackMemoryKey(): String? = TrackMemoryRules.keyFor(
+        channel.kind, channel.sourceId, channel.id, channel.seriesId, channel.seriesName
+    )
+
+    fun pickOf(choice: TrackChoice, all: List<TrackChoice>): TrackPick =
+        TrackPick(choice.language, choice.rawLabel, all.indexOf(choice).coerceAtLeast(0))
+
+    /**
+     * Al aparecer las pistas de un contenido, aplica lo que se eligió antes para esa película o
+     * serie (audio, subtítulos o subtítulos apagados). Una vez por tipo y por carga.
+     */
+    fun applyRememberedTracks(tracks: Tracks) {
+        val key = trackMemoryKey() ?: return
+        val stamp = "${channel.id}#$prepareKey"
+        val audio = buildTrackChoices(tracks, C.TRACK_TYPE_AUDIO)
+        val text = buildTrackChoices(tracks, C.TRACK_TYPE_TEXT)
+        val doAudio = audioAppliedFor != stamp && audio.isNotEmpty()
+        val doText = textAppliedFor != stamp && (text.isNotEmpty() || tracks.groups.isNotEmpty())
+        if (!doAudio && !doText) return
+        val memory = repo.viewer.tracksFor(key)
+        if (doAudio) audioAppliedFor = stamp
+        if (doText && text.isNotEmpty()) textAppliedFor = stamp
+        if (memory == null) return
+        val builder = exo.trackSelectionParameters.buildUpon()
+        var changed = false
+        if (doAudio && audio.size > 1) {
+            memory.audio?.let { pick ->
+                TrackMemoryRules.match(pick, audio.map { TrackCandidate(it.language, it.rawLabel) })?.let { i ->
+                    if (!audio[i].selected) {
+                        builder.setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                            .setOverrideForType(TrackSelectionOverride(audio[i].group, audio[i].trackIndex))
+                        changed = true
+                    }
+                }
+            }
+        }
+        if (doText) {
+            if (memory.textOff) {
+                if (!exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) {
+                    builder.clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    changed = true
+                }
+            } else if (text.isNotEmpty()) {
+                memory.text?.let { pick ->
+                    TrackMemoryRules.match(pick, text.map { TrackCandidate(it.language, it.rawLabel) })?.let { i ->
+                        if (!text[i].selected) {
+                            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                .setOverrideForType(TrackSelectionOverride(text[i].group, text[i].trackIndex))
+                            changed = true
+                        }
+                    }
+                }
+            }
+        }
+        if (changed) exo.trackSelectionParameters = builder.build()
+    }
+
     fun selectAudioTrack(choice: TrackChoice) {
+        trackMemoryKey()?.let { key ->
+            val pick = pickOf(choice, audioChoices)
+            repo.viewer.updateTracks(key) { it.copy(audio = pick) }
+        }
         val params = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setOverrideForType(TrackSelectionOverride(choice.group, choice.trackIndex))
@@ -264,6 +341,10 @@ fun PlayerScreen(
     }
 
     fun selectTextTrack(choice: TrackChoice) {
+        trackMemoryKey()?.let { key ->
+            val pick = pickOf(choice, textChoices)
+            repo.viewer.updateTracks(key) { it.copy(text = pick, textOff = false) }
+        }
         val params = exo.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setOverrideForType(TrackSelectionOverride(choice.group, choice.trackIndex))
@@ -272,6 +353,7 @@ fun PlayerScreen(
     }
 
     fun disableTextTracks() {
+        trackMemoryKey()?.let { key -> repo.viewer.updateTracks(key) { it.copy(textOff = true) } }
         val params = exo.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -326,6 +408,8 @@ fun PlayerScreen(
         playbackState = Player.STATE_BUFFERING
         // Nuevo contenido, reintento o cambio de formato: no arrastrar pistas del contenido anterior.
         currentTracks = Tracks.EMPTY
+        cueText = ""
+        cueBitmaps = emptyList()
         resetTrackSelection()
         val url = if (altFormat) alternateLiveUrl(channel.url) ?: channel.url else channel.url
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -370,6 +454,35 @@ fun PlayerScreen(
 
             override fun onTracksChanged(tracks: Tracks) {
                 currentTracks = tracks
+                runCatching { applyRememberedTracks(tracks) }
+            }
+
+            override fun onCues(cueGroup: CueGroup) {
+                val texts = ArrayList<String>()
+                val images = ArrayList<BitmapCue>()
+                for (cue in cueGroup.cues) {
+                    val bmp = cue.bitmap
+                    if (bmp != null) {
+                        val w = if (cue.size == Cue.DIMEN_UNSET) Float.NaN else cue.size
+                        var x = if (cue.position == Cue.DIMEN_UNSET) Float.NaN else cue.position
+                        if (!x.isNaN() && !w.isNaN()) {
+                            if (cue.positionAnchor == Cue.ANCHOR_TYPE_MIDDLE) x -= w / 2f
+                            else if (cue.positionAnchor == Cue.ANCHOR_TYPE_END) x -= w
+                        }
+                        var y = if (cue.line == Cue.DIMEN_UNSET || cue.lineType != Cue.LINE_TYPE_FRACTION) Float.NaN else cue.line
+                        val bh = cue.bitmapHeight
+                        if (!y.isNaN() && bh != Cue.DIMEN_UNSET) {
+                            if (cue.lineAnchor == Cue.ANCHOR_TYPE_MIDDLE) y -= bh / 2f
+                            else if (cue.lineAnchor == Cue.ANCHOR_TYPE_END) y -= bh
+                        }
+                        images += BitmapCue(bmp, x, y, w)
+                    } else {
+                        val t = cue.text?.toString()?.trim().orEmpty()
+                        if (t.isNotEmpty()) texts += t
+                    }
+                }
+                cueText = texts.joinToString("\n")
+                cueBitmaps = images
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -459,6 +572,7 @@ fun PlayerScreen(
                     if (runCatching { optionsFallbackFocus.requestFocus() }.isSuccess) return@LaunchedEffect
                 }
             }
+            Overlay.SUBSTYLE -> Unit
             Overlay.SYNOPSIS -> {
                 synopsisScroll.scrollTo(0)
                 repeat(6) {
@@ -739,6 +853,16 @@ fun PlayerScreen(
                                 overlay = Overlay.NONE
                             }
                             handled = true
+                        } else if (isLive && queue.size > 1 && !onTimeline &&
+                            (ev.key == Key.DirectionUp || ev.key == Key.DirectionDown ||
+                                ev.key == Key.ChannelUp || ev.key == Key.ChannelDown)
+                        ) {
+                            // En vivo, con los controles abiertos ▲ ▼ siguen cambiando de canal
+                            // (▲ hacia los primeros) y el menú queda abierto con el canal nuevo.
+                            val dir = if (ev.key == Key.DirectionUp || ev.key == Key.ChannelUp) -1 else 1
+                            val next = ((index + dir) % queue.size + queue.size) % queue.size
+                            tune(next, queue[next])
+                            handled = true
                         } else if (ev.key == Key.DirectionUp) {
                             // Si los botones ocupan dos filas, ▲ primero sube de fila; desde la
                             // fila de arriba pasa a la barra de tiempo.
@@ -787,6 +911,19 @@ fun PlayerScreen(
                         }
                         // La lista es de una sola columna: evita que ◀ ▶ saquen el foco del panel.
                         Key.DirectionLeft, Key.DirectionRight -> handled = true
+                        else -> Unit
+                    }
+                    Overlay.SUBSTYLE -> when (ev.key) {
+                        Key.Back, Key.Escape -> {
+                            // El estilo ya quedó guardado con cada cambio: vuelve a los controles.
+                            overlayStamp += 1
+                            overlay = Overlay.INFO
+                            handled = true
+                        }
+                        Key.MediaPlayPause -> {
+                            togglePause()
+                            handled = true
+                        }
                         else -> Unit
                     }
                     Overlay.SYNOPSIS -> when (ev.key) {
@@ -904,24 +1041,32 @@ fun PlayerScreen(
         // Para 16:9 y 4:3 se limita el marco del PlayerView a esa proporción (centrado) y se
         // estira el video dentro de él; el resto de proporciones ocupa toda la pantalla.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AndroidView(
-                modifier = aspectPreset.forcedRatio?.let { ratio ->
+            Box(
+                aspectPreset.forcedRatio?.let { ratio ->
                     Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
-                } ?: Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                        setShutterBackgroundColor(AndroidColor.BLACK)
-                        keepScreenOn = true
-                        player = exo
+                } ?: Modifier.fillMaxSize()
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            useController = false
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            setShutterBackgroundColor(AndroidColor.BLACK)
+                            keepScreenOn = true
+                            // Los subtítulos los dibuja SubtitleLayer con el estilo del usuario.
+                            subtitleView?.visibility = android.view.View.GONE
+                            player = exo
+                        }
+                    },
+                    update = { view ->
+                        view.player = exo
+                        view.resizeMode = aspectPreset.resizeMode
+                        view.subtitleView?.visibility = android.view.View.GONE
                     }
-                },
-                update = { view ->
-                    view.player = exo
-                    view.resizeMode = aspectPreset.resizeMode
-                }
-            )
+                )
+                SubtitleLayer(cueText, subtitleStyle, bitmaps = cueBitmaps)
+            }
         }
 
         // El fondo solo es enfocable sin overlay: así ▲▼ en un extremo no cae en un Box
@@ -935,7 +1080,8 @@ fun PlayerScreen(
         )
 
         if (playbackState == Player.STATE_BUFFERING && errorMessage == null &&
-            overlay != Overlay.CHANNELS && overlay != Overlay.TRACKS && overlay != Overlay.SYNOPSIS
+            overlay != Overlay.CHANNELS && overlay != Overlay.TRACKS && overlay != Overlay.SYNOPSIS &&
+            overlay != Overlay.SUBSTYLE
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1117,6 +1263,11 @@ fun PlayerScreen(
                         overlayStamp += 1
                         overlay = Overlay.TRACKS
                     }
+                    OverlayButton("Estilo de subtítulos", CaptionIcon) {
+                        numBuffer = ""
+                        numHint = null
+                        overlay = Overlay.SUBSTYLE
+                    }
                     if (hasSynopsis) {
                         OverlayButton("Sinopsis", Icons.Rounded.Info) {
                             numBuffer = ""
@@ -1149,6 +1300,7 @@ fun PlayerScreen(
                     when {
                         onTimeline && !canScrub -> "En directo sin retroceso  ·  ▼ Volver a los controles"
                         onTimeline -> "◀ ▶ Saltar 10 s  ·  Mantén para acelerar  ·  ▼ Controles"
+                        isLive && queue.size > 1 -> "▲ ▼ Cambiar canal  ·  OK Seleccionar  ·  Atrás Cerrar"
                         isLive -> "OK Canales para ver la lista  ·  ▲ Barra de tiempo  ·  Atrás Cerrar"
                         else -> "▲ Barra de tiempo  ·  OK Seleccionar  ·  Atrás Cerrar"
                     },
@@ -1237,6 +1389,13 @@ fun PlayerScreen(
                                     onClick = { selectTextTrack(choice) }
                                 )
                             }
+                            item(key = "text_style") {
+                                OptionsRow(
+                                    label = "Personalizar estilo…",
+                                    selected = false,
+                                    onClick = { overlay = Overlay.SUBSTYLE }
+                                )
+                            }
                         }
                     }
                     Text(
@@ -1247,6 +1406,22 @@ fun PlayerScreen(
                     )
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = overlay == Overlay.SUBSTYLE,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            SubtitleStyleEditor(
+                style = subtitleStyle,
+                onChange = { repo.viewer.setSubtitleStyle(it) },
+                onClose = {
+                    overlayStamp += 1
+                    overlay = Overlay.INFO
+                }
+            )
         }
 
         AnimatedVisibility(

@@ -65,6 +65,14 @@ import com.lumotv.iptv.ui.components.FocusableSurface
 import com.lumotv.iptv.ui.components.LumoBackground
 import com.lumotv.iptv.ui.components.StatusBanner
 import com.lumotv.iptv.ui.components.TvButton
+import com.lumotv.iptv.ui.components.OptionStepper
+import com.lumotv.iptv.ui.components.SubtitleStyleEditor
+import com.lumotv.iptv.data.model.cycle
+import com.lumotv.iptv.R
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import com.lumotv.iptv.ui.theme.BackgroundStyle
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
@@ -110,6 +118,14 @@ fun SettingsScreen(
     val updateState by updates.state.collectAsStateWithLifecycle()
     val autoUpdate by updates.autoEnabled.collectAsStateWithLifecycle()
     var showWhatsNew by remember { mutableStateOf(false) }
+    val subtitleStyle by repo.viewer.subtitleStyle.collectAsStateWithLifecycle()
+    val clock by repo.viewer.clock.collectAsStateWithLifecycle()
+    var showSubtitleEditor by remember { mutableStateOf(false) }
+    var subtitleEditorSeen by remember { mutableStateOf(false) }
+    val subtitleButtonFocus = remember { FocusRequester() }
+    var showAbout by remember { mutableStateOf(false) }
+    var aboutSeen by remember { mutableStateOf(false) }
+    val aboutButtonFocus = remember { FocusRequester() }
     var whatsNewSeen by remember { mutableStateOf(false) }
     val whatsNewFocus = remember { FocusRequester() }
     val settingsListState = rememberLazyListState()
@@ -165,6 +181,33 @@ fun SettingsScreen(
             }
         }
         pendingSourceFocus = null
+    }
+    // Al cerrar el editor de subtítulos o "Sobre nosotros", el foco vuelve a su botón.
+    LaunchedEffect(showSubtitleEditor) {
+        if (!showSubtitleEditor && subtitleEditorSeen) {
+            delay(170)
+            runCatching { subtitleButtonFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(showAbout) {
+        if (!showAbout && aboutSeen) {
+            delay(170)
+            runCatching { aboutButtonFocus.requestFocus() }
+        }
+    }
+    if (showSubtitleEditor) {
+        BackHandler { showSubtitleEditor = false }
+        SubtitleStyleEditor(
+            style = subtitleStyle,
+            onChange = { repo.viewer.setSubtitleStyle(it) },
+            onClose = { showSubtitleEditor = false }
+        )
+        return
+    }
+    if (showAbout) {
+        BackHandler { showAbout = false }
+        AboutUs(onClose = { showAbout = false })
+        return
     }
     if (showWhatsNew) {
         BackHandler { showWhatsNew = false }
@@ -387,6 +430,53 @@ fun SettingsScreen(
                 }
             }
         }
+        item(key = "viewing") {
+            Column(
+                modifier = Modifier.padding(top = 8.dp).widthIn(max = 620.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("SUBTÍTULOS", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted)
+                Text(
+                    "Tamaño, posición, colores, borde, fondo y fuente, con vista previa. También desde el reproductor.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lumo.TextSecondary
+                )
+                TvButton(
+                    "Estilo de subtítulos",
+                    { subtitleEditorSeen = true; showSubtitleEditor = true },
+                    primary = false,
+                    focusRequester = subtitleButtonFocus
+                )
+                Text(
+                    "RELOJ EN PANTALLA",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Lumo.TextMuted,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+                Text(
+                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Lumo.TextSecondary
+                )
+                OptionStepper("Mostrar reloj", clock.mode.label, onStep = { d ->
+                    repo.viewer.setClock(clock.copy(mode = clock.mode.cycle(d)))
+                })
+                if (clock.mode != com.lumotv.iptv.data.model.ClockMode.OFF) {
+                    OptionStepper("Esquina", clock.corner.label, onStep = { d ->
+                        repo.viewer.setClock(clock.copy(corner = clock.corner.cycle(d)))
+                    })
+                    OptionStepper("Tamaño", clock.size.label, onStep = { d ->
+                        repo.viewer.setClock(clock.copy(size = clock.size.cycle(d)))
+                    })
+                    OptionStepper("Formato", if (clock.use24h) "24 horas (21:30)" else "12 horas (9:30 p. m.)", onStep = {
+                        repo.viewer.setClock(clock.copy(use24h = !clock.use24h))
+                    })
+                    OptionStepper("Mostrar fecha", if (clock.showDate) "Sí" else "No", onStep = {
+                        repo.viewer.setClock(clock.copy(showDate = !clock.showDate))
+                    })
+                }
+            }
+        }
         item(key = "data-title") {
             Text("DATOS", style = MaterialTheme.typography.labelMedium, color = Lumo.TextMuted, modifier = Modifier.padding(top = 8.dp))
         }
@@ -598,14 +688,25 @@ fun SettingsScreen(
                 Text("Listas M3U · Xtream Codes · EPG XMLTV · Reproductor ExoPlayer (Media3): HLS / TS / MP4 · Solo streaming directo HTTP/HTTPS, sin P2P", style = MaterialTheme.typography.bodySmall)
                 Text("Lonco IPTV es solo un reproductor: no incluye, vende ni distribuye listas ni contenido. Tú agregas tus propias listas o cuentas.", style = MaterialTheme.typography.bodySmall)
                 Text("Tus listas y credenciales se guardan solo en este televisor.", style = MaterialTheme.typography.bodySmall)
-                TvButton(
-                    "Ver novedades",
-                    { whatsNewSeen = true; showWhatsNew = true },
-                    icon = Icons.Rounded.Info,
-                    primary = false,
+                FlowRow(
                     modifier = Modifier.padding(top = 8.dp),
-                    focusRequester = whatsNewFocus
-                )
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TvButton(
+                        "Ver novedades",
+                        { whatsNewSeen = true; showWhatsNew = true },
+                        icon = Icons.Rounded.Info,
+                        primary = false,
+                        focusRequester = whatsNewFocus
+                    )
+                    TvButton(
+                        "Sobre nosotros",
+                        { aboutSeen = true; showAbout = true },
+                        primary = false,
+                        focusRequester = aboutButtonFocus
+                    )
+                }
                 if (crashText != null) {
                     Column(
                         modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
@@ -890,6 +991,42 @@ private fun SmallButton(
                 style = MaterialTheme.typography.labelLarge,
                 color = if (primary) Lumo.OnAccent else if (danger) (if (focused) Lumo.Danger else Lumo.TextSecondary) else if (focused) Lumo.Accent else Lumo.TextPrimary
             )
+        }
+    }
+}
+/** "Sobre nosotros": quién hizo la app y para quién. */
+@Composable
+private fun AboutUs(onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(170)
+        runCatching { focus.requestFocus() }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Lumo.Surface)
+                .padding(horizontal = 34.dp, vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                Modifier.size(84.dp).clip(CircleShape).background(Lumo.SurfaceHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(painterResource(R.drawable.ic_lonco), contentDescription = null, modifier = Modifier.size(70.dp))
+            }
+            Text("Lonco IPTV", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Hecho por Mateo Zapata para la familia Zapata",
+                style = MaterialTheme.typography.titleMedium,
+                color = Lumo.Accent,
+                textAlign = TextAlign.Center
+            )
+            Text("Versión $CURRENT_VERSION", style = MaterialTheme.typography.bodySmall, color = Lumo.TextMuted)
+            TvButton("Volver", onClose, primary = true, focusRequester = focus, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

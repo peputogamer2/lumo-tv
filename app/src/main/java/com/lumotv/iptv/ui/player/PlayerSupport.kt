@@ -118,7 +118,7 @@ import java.util.Locale
 
 // Utilidades del reproductor: formatos de hora, proporciones, pistas de audio/subtítulos, íconos y teclas numéricas.
 
-internal enum class Overlay { NONE, INFO, CHANNELS, TRACKS, SYNOPSIS }
+internal enum class Overlay { NONE, INFO, CHANNELS, TRACKS, SYNOPSIS, SUBSTYLE }
 
 internal fun alternateLiveUrl(url: String): String? {
     val q = url.indexOf('?')
@@ -161,7 +161,10 @@ internal data class TrackChoice(
     val group: TrackGroup,
     val trackIndex: Int,
     val label: String,
-    val selected: Boolean
+    val selected: Boolean,
+    /** Idioma y nombre tal como vienen en el archivo: sirven para reconocer la pista en otro episodio. */
+    val language: String = "",
+    val rawLabel: String = ""
 )
 
 /** Icono de carpeta local (material-icons-core no incluye Folder en este proyecto). */
@@ -203,6 +206,13 @@ private fun mediaGlyph(name: String, pathData: String): ImageVector =
         pathData = androidx.compose.ui.graphics.vector.addPathNodes(pathData),
         fill = SolidColor(Color.White)
     ).build()
+
+internal val CaptionIcon: ImageVector by lazy {
+    mediaGlyph(
+        "ClosedCaption",
+        "M19,4H5C3.89,4 3,4.9 3,6v12c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM11,11H9.5v-0.5h-2v3h2V13H11v1c0,0.55 -0.45,1 -1,1H7c-0.55,0 -1,-0.45 -1,-1v-4c0,-0.55 0.45,-1 1,-1h3c0.55,0 1,0.45 1,1v1zM18,11h-1.5v-0.5h-2v3h2V13H18v1c0,0.55 -0.45,1 -1,1h-3c-0.55,0 -1,-0.45 -1,-1v-4c0,-0.55 0.45,-1 1,-1h3c0.55,0 1,0.45 1,1v1z"
+    )
+}
 
 internal val PauseIcon: ImageVector by lazy { mediaGlyph("Pause", "M6,19h4V5H6v14zM14,5v14h4V5h-4z") }
 
@@ -297,7 +307,9 @@ internal fun buildTrackChoices(tracks: Tracks, type: Int): List<TrackChoice> {
                 group = group.mediaTrackGroup,
                 trackIndex = i,
                 label = trackDisplayLabel(format, fallback),
-                selected = group.isSelected && group.isTrackSelected(i)
+                selected = group.isSelected && group.isTrackSelected(i),
+                language = format.language.orEmpty(),
+                rawLabel = format.label.orEmpty()
             )
         }
     }
