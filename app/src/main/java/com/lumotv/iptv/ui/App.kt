@@ -433,7 +433,11 @@ fun LumoApp(repo: CatalogRepository) {
                                     }
                                     // En Inicio con pila 1, Atrás entra en la lógica de doble pulsación.
                                     Key.Back -> {
-                                        if (stack.size == 1 && current == Route.Home) {
+                                        if (categories.expanded) {
+                                            // Primero vuelve la barra lateral; un segundo Atrás sale de la sección.
+                                            categories.showMain()
+                                            true
+                                        } else if (stack.size == 1 && current == Route.Home) {
                                             handleRootBack()
                                             true
                                         } else {

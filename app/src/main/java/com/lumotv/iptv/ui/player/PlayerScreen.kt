@@ -197,7 +197,7 @@ fun PlayerScreen(
     val infoFirstButton = remember { FocusRequester() }
     val timelineFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    var onTimeline by remember(channel.id, overlay) { mutableStateOf(false) }
+    var onTimeline by remember(overlay) { mutableStateOf(false) }
     val channelListFocus = remember { FocusRequester() }
     val optionsFocus = remember { FocusRequester() }
     val optionsFallbackFocus = remember { FocusRequester() }
