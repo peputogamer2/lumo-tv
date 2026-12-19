@@ -87,6 +87,7 @@ class ViewerPrefsTest {
         assertEquals(c, ClockSettings.decode(c.encode()))
         assertEquals(ClockSettings(), ClockSettings.decode(""))
         assertTrue(!ClockSettings().use24h)
+        assertTrue(!ClockSettings.decode("mode=always;h24=1").use24h)
         assertEquals(ClockMode.ALWAYS, ClockMode.NO_SIDEBAR.cycle(1))
         assertEquals(ClockMode.ALWAYS, ClockMode.OFF.cycle(-1))
     }

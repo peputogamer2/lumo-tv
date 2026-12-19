@@ -283,7 +283,7 @@ data class ClockSettings(
     val showDate: Boolean = false,
     val use24h: Boolean = false
 ) {
-    fun encode(): String = "mode=${mode.id};corner=${corner.id};size=${size.id};date=${if (showDate) 1 else 0};h24=${if (use24h) 1 else 0}"
+    fun encode(): String = "mode=${mode.id};corner=${corner.id};size=${size.id};date=${if (showDate) 1 else 0};fmt=${if (use24h) 24 else 12}"
 
     companion object {
         fun decode(raw: String?): ClockSettings {
@@ -297,7 +297,8 @@ data class ClockSettings(
                 corner = ClockCorner.of(map["corner"]),
                 size = ClockSize.of(map["size"]),
                 showDate = map["date"] == "1",
-                use24h = map["h24"] == "1"
+                // "fmt" reemplaza al "h24" de 1.5.0: así todos pasan a 12 h con AM/PM al actualizar.
+                use24h = map["fmt"] == "24"
             )
         }
     }
