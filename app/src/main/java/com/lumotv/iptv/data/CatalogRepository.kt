@@ -456,8 +456,14 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         if (source.type != SourceType.XTREAM || movie.streamId.isBlank()) return null
         val url = XtreamApi.apiUrl(source.url, source.username, source.password, "get_vod_info", "vod_id=${movie.streamId}")
         return withContext(Dispatchers.IO) {
-            val info = runCatching { XtreamApi.parseVodInfo(httpText(url, "")) }.getOrNull()
-            if (info != null) movieInfoCache[movie.id] = info
+            val result = runCatching { XtreamApi.parseVodInfo(httpText(url, "")) }
+            // Una ficha vacía también se guarda para no repetir la consulta en cada visita;
+            // un error de red no, así se reintenta la próxima vez.
+            val info = result.getOrNull()
+            when {
+                info != null -> movieInfoCache[movie.id] = info
+                result.isSuccess -> movieInfoCache[movie.id] = MovieInfo()
+            }
             info
         }
     }

@@ -498,7 +498,7 @@ fun SettingsScreen(
                     }
                     OptionStepper("Salto máximo al mantener", maxLabel, confirmToEdit = true, onStep = { d ->
                         repo.viewer.setSeek(repo.viewer.seek.value.let { c ->
-                            c.copy(maxStepSec = SeekSettings.next(SeekSettings.MAX_STEPS, c.maxStepSec, d))
+                            c.copy(maxStepSec = SeekSettings.nextMax(c, d))
                         })
                     })
                     OptionStepper(

@@ -104,7 +104,15 @@ fun MovieDetailScreen(
     loadInfo: suspend (Channel) -> MovieInfo? = { null }
 ) {
     var info by remember(movie.id) { mutableStateOf<MovieInfo?>(null) }
-    LaunchedEffect(movie.id) { info = runCatching { loadInfo(movie) }.getOrNull() }
+    LaunchedEffect(movie.id) {
+        info = try {
+            loadInfo(movie)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
     val plot = info?.plot?.takeIf { it.isNotBlank() } ?: movie.plot
     val year = movie.year.ifBlank { info?.year.orEmpty() }
     val rating = movie.rating.ifBlank { info?.rating.orEmpty() }

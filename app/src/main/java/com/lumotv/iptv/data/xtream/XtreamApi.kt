@@ -211,7 +211,7 @@ object XtreamApi {
             cast = str("cast", "actors"),
             duration = duration,
             rating = str("rating"),
-            year = str("releasedate", "release_date", "year").take(4),
+            year = Regex("\\d{4}").find(str("releasedate", "release_date", "year"))?.value.orEmpty(),
             backdrop = str("backdrop_path", "cover_big", "movie_image")
         )
     }

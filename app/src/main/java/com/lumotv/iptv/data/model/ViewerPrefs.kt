@@ -329,7 +329,8 @@ data class SeekSettings(
     val capSec: Int
         get() = when {
             maxStepSec == DOUBLE -> (stepSec * 24).coerceAtMost(1200).coerceAtLeast(stepSec)
-            maxStepSec > 0 -> maxOf(stepSec, maxStepSec)
+            // Un tope fijo nunca supera lo que la curva alcanza (×24, hasta 20 min).
+            maxStepSec > 0 -> minOf(maxOf(stepSec, maxStepSec), (stepSec * 24).coerceAtMost(1200)).coerceAtLeast(stepSec)
             else -> minOf(stepSec * 12, maxOf(stepSec, 600))
         }
 
@@ -368,7 +369,7 @@ data class SeekSettings(
         if (!accelerate) return 0
         var ms = HOLD_START_MS
         var tick = 0
-        while (holdStepSec(tick) < capSec && tick < 2000) {
+        while (holdStepSec(tick) < capSec && tick < 5000) {
             tick += 1
             ms += holdDelayMs(tick)
         }
@@ -382,7 +383,7 @@ data class SeekSettings(
         /** "El doble" del máximo de siempre (×24). */
         const val DOUBLE = -1
         /** Máximos elegibles: 0 = como siempre (por defecto), luego topes fijos y al final el doble. */
-        val MAX_STEPS = listOf(0, 30, 45, 60, 90, 120, 180, 240, 300, 600, DOUBLE)
+        val MAX_STEPS = listOf(0, 30, 45, 60, 90, 120, 180, 240, 300, 600, 900, 1200, DOUBLE)
         val RAMPS = listOf(50, 75, 100, 150, 200, 300)
 
         fun label(sec: Int): String = when {
@@ -416,6 +417,22 @@ data class SeekSettings(
         fun <T> next(list: List<T>, current: T, dir: Int): T {
             val i = list.indexOf(current).let { if (it < 0) 0 else it }
             return list[(i + dir).coerceIn(0, list.lastIndex)]
+        }
+
+        /**
+         * Siguiente opción de salto máximo saltándose las que, con este salto, darían el mismo
+         * tope real (así cada paso de ◀ ▶ cambia algo de verdad).
+         */
+        fun nextMax(settings: SeekSettings, dir: Int): Int {
+            val i = MAX_STEPS.indexOf(settings.maxStepSec).let { if (it < 0) 0 else it }
+            val currentCap = settings.capSec
+            var j = i + dir
+            while (j in MAX_STEPS.indices) {
+                val candidate = MAX_STEPS[j]
+                if (settings.copy(maxStepSec = candidate).capSec != currentCap) return candidate
+                j += dir
+            }
+            return settings.maxStepSec
         }
 
         fun decode(raw: String?): SeekSettings {

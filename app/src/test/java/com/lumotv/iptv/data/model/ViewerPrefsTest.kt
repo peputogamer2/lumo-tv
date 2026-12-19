@@ -124,6 +124,14 @@ class ViewerPrefsTest {
         assertEquals(30, fixed.holdStepSec(100))
         // Máximo elegido y rapidez.
         assertEquals(30, SeekSettings(10, true, maxStepSec = 30).holdStepSec(100))
+        // Un tope mayor que lo alcanzable se limita a ×24 y el tiempo es finito.
+        val big = SeekSettings(10, true, maxStepSec = 600)
+        assertEquals(240, big.capSec)
+        assertEquals(240, big.holdStepSec(200))
+        assertTrue(big.secondsToMax() < 60)
+        // Pasar de opción se salta las que dan el mismo tope real.
+        assertEquals(180, SeekSettings.nextMax(SeekSettings(10, true, 240), -1))
+        assertEquals(240, SeekSettings.nextMax(SeekSettings(10, true, 240), 1))
         val slow = SeekSettings(10, true, rampPct = 200)
         assertEquals(accel.holdStepSec(20), slow.holdStepSec(40))
         assertTrue(slow.secondsToMax() > accel.secondsToMax())
