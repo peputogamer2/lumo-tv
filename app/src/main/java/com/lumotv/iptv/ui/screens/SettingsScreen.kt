@@ -250,6 +250,10 @@ fun SettingsScreen(
             // pida un texto (URL, usuario, contraseña…) aparece solo en la página del celular.
             var portalUrl by rememberSaveable { mutableStateOf<String?>(null) }
             var portalFailed by rememberSaveable { mutableStateOf(false) }
+            // Si el QR seguía a la vista (p. ej. tras volver a Ajustes), asegura que el portal siga encendido.
+            LaunchedEffect(Unit) {
+                if (portalUrl != null) portalUrl = com.lumotv.iptv.data.WebPortal.ensureRunning()
+            }
             Column(
                 modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)

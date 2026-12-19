@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
  * dato, sin tener que recargar. Lo enviado desde el celular se confirma directo en la TV.
  * Si nadie lo usa durante [IDLE_STOP_MS] se apaga solo.
  *
- * Seguridad: cada vez que se enciende genera un código aleatorio de 6 dígitos que va en la
+ * Seguridad: al abrir la app se genera un código aleatorio de 6 dígitos que va en la
  * dirección/QR (`?k=123456`). Sin ese código, `/state` y `/submit` se rechazan, así otro
  * dispositivo de la misma Wi-Fi no puede mandarle texto a la TV.
  */
@@ -32,7 +32,8 @@ object WebPortal {
 
     private val lock = Any()
     @Volatile private var server: ServerSocket? = null
-    private var stopTimer: Timer? = null
+    private var watchdog: Timer? = null
+    @Volatile private var lastUseMs = 0L
 
     // Estado del pedido actual (protegido por lock).
     private var seq = 0
@@ -40,14 +41,15 @@ object WebPortal {
     private var title = ""
     private var hint = ""
     private var onText: ((String) -> Unit)? = null
-    private var key = ""
+    /** Código fijo mientras viva la app: un QR ya escaneado sigue sirviendo si el portal se reinicia. */
+    private val key: String = String.format(Locale.ROOT, "%06d", java.security.SecureRandom().nextInt(1_000_000))
 
     val port: Int get() = server?.localPort ?: 0
 
     /** Asegura que el servidor esté corriendo. Devuelve la URL para el celular o null. */
     fun ensureRunning(): String? {
         synchronized(lock) {
-            cancelStopTimer()
+            touch()
             if (server == null || server?.isClosed == true) {
                 var socket: ServerSocket? = null
                 for (p in 8787..8797) {
@@ -56,10 +58,9 @@ object WebPortal {
                 }
                 val s = socket ?: return null
                 server = s
-                key = String.format(Locale.ROOT, "%06d", java.security.SecureRandom().nextInt(1_000_000))
+                startWatchdog()
                 thread(isDaemon = true, name = "lonco-portal") { acceptLoop(s) }
             }
-            if (!active) scheduleStop()
         }
         val ip = lanIp() ?: return null
         val k = synchronized(lock) { key }
@@ -75,7 +76,7 @@ object WebPortal {
             this.title = title
             this.hint = hint
             this.onText = onText
-            cancelStopTimer()
+            touch()
         }
         return url
     }
@@ -86,13 +87,14 @@ object WebPortal {
             seq += 1
             active = false
             onText = null
-            scheduleStop()
+            touch()
         }
     }
 
     fun stop() {
         synchronized(lock) {
-            cancelStopTimer()
+            watchdog?.cancel()
+            watchdog = null
             runCatching { server?.close() }
             server = null
             active = false
@@ -100,20 +102,22 @@ object WebPortal {
         }
     }
 
-    private fun scheduleStop() {
-        cancelStopTimer()
-        stopTimer = Timer("lonco-portal-stop", true).apply {
-            schedule(object : TimerTask() {
-                override fun run() {
-                    synchronized(lock) { if (!active) stop() }
-                }
-            }, IDLE_STOP_MS)
-        }
+    private fun touch() {
+        lastUseMs = System.currentTimeMillis()
     }
 
-    private fun cancelStopTimer() {
-        stopTimer?.cancel()
-        stopTimer = null
+    /** Un solo vigilante por servidor: lo apaga si la TV no pide nada y nadie lo usó en un rato. */
+    private fun startWatchdog() {
+        watchdog?.cancel()
+        watchdog = Timer("lonco-portal-watchdog", true).apply {
+            schedule(object : TimerTask() {
+                override fun run() {
+                    synchronized(lock) {
+                        if (!active && System.currentTimeMillis() - lastUseMs > IDLE_STOP_MS) stop()
+                    }
+                }
+            }, 30_000L, 30_000L)
+        }
     }
 
     private fun acceptLoop(s: ServerSocket) {
@@ -150,7 +154,7 @@ object WebPortal {
             method == "GET" && path.startsWith("/state") -> {
                 val json = synchronized(lock) {
                     // Un celular conectado mantiene vivo el portal aunque la TV no pida nada.
-                    if (!active) scheduleStop()
+                    touch()
                     """{"seq":$seq,"active":$active,"title":"${title.json()}","hint":"${hint.json()}"}"""
                 }
                 respond(output, json, "application/json; charset=utf-8")
@@ -277,6 +281,7 @@ object WebPortal {
           var body='seq='+seq+'&text='+encodeURIComponent(t.value);
           fetch('/submit'+q,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})
             .then(function(r){return r.json()}).then(function(r){
+              if(r.error==='key'){ msg.className='ok err'; msg.textContent='Falta el código de la TV: vuelve a escanear el QR.'; b.disabled=false; return; }
               msg.className=r.ok?'ok':'ok err';
               msg.textContent=r.ok?'Listo ✅ Enviado a la TV.':'La TV ya no pedía ese dato. Revisa la pantalla.';
               setTimeout(function(){ b.disabled=false; },3000);

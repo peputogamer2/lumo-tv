@@ -51,6 +51,7 @@ import com.lumotv.iptv.ui.components.QrCode
 import com.lumotv.iptv.ui.theme.Lumo
 import com.lumotv.iptv.ui.theme.LumoIcons
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val LETTER_ROWS: List<List<String>> = listOf(
     "qwertyuiop".map { it.toString() },
@@ -78,20 +79,20 @@ fun TextInputScreen(
     var symbols by remember { mutableStateOf(false) }
     val doneFocus = remember { FocusRequester() }
     var portalUrl by remember { mutableStateOf<String?>(null) }
+    // Un pedido se confirma una sola vez, venga de la TV o del celular (evita listas duplicadas).
+    val finished = remember(request) { AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     // El portal es compartido y sigue encendido entre campos: el celular ve cada nuevo pedido
     // (servidor → usuario → contraseña) sin recargar. Lo que llega del celular se confirma solo.
     DisposableEffect(request) {
-        var delivered = false
         var disposed = false
         // Se captura el onDone de ESTE pedido: si la TV ya pasó al siguiente campo, lo que llegue
         // tarde del celular no debe terminar, por ejemplo, en el campo de contraseña.
         val done = onDone
         portalUrl = WebPortal.prompt(request.title, request.hint) { received ->
             mainHandler.post {
-                if (!delivered && !disposed) {
-                    delivered = true
+                if (!disposed && finished.compareAndSet(false, true)) {
                     text = received
                     done(received)
                 }
@@ -195,7 +196,7 @@ fun TextInputScreen(
                     KeyCap("Borrar", Modifier.weight(1.7f).fillMaxHeight(), icon = LumoIcons.Backspace) { text = text.dropLast(1) }
                     KeyCap("Limpiar", Modifier.weight(1.5f).fillMaxHeight()) { text = "" }
                     KeyCap(request.doneLabel, Modifier.weight(1.8f).fillMaxHeight(), primary = true, focusRequester = doneFocus) {
-                        onDone(text.trim())
+                        if (finished.compareAndSet(false, true)) onDone(text.trim())
                     }
                 }
             }
