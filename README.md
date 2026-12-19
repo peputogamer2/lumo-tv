@@ -1,6 +1,6 @@
 # Lonco IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
 
-**Versión actual: v1.3.2** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.2/lonco-iptv.apk)
+**Versión actual: v1.4.0** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.4.0/lonco-iptv.apk)
 
 > Antes llamado Lumo TV. El paquete Android (`com.lumotv.iptv`) se mantiene igual para que la actualización desde v1.2.1 se instale encima sin perder listas, favoritos ni progreso.
 
@@ -30,7 +30,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 - **Búsqueda global**: se ejecuta en segundo plano, es insensible a mayúsculas y tildes, y agrupa resultados en **Canales / Películas / Series**.
 - **Colores y fondos configurables (v1.3.0)**: 16 paletas de acento (**Menta, Violeta, Azul, Naranja, Rosa, Rojo, Verde, Dorado, Celeste, Turquesa, Lima, Coral, Magenta, Plata, Vino, Ámbar**) en **Ajustes → Apariencia**; los botones, superficies y fondos se tiñen juntos con esa paleta. Fondos predeterminados **Plano, Aurora, Textura mapuche, Ondas, Cordillera, Estrellas, Telar, Prisma, Nebulosa, Puntos y Lluvia del sur**, más la opción de **elegir tu propia imagen de fondo** (se oscurece un poco para mantener la legibilidad).
 - **Teclado en pantalla + portal web desde el celular**: al pedir un texto, la TV muestra un **QR** y la dirección `http://IP_DEL_TV:8787/?k=CÓDIGO` (también en **Ajustes → Escribir desde el celular**); la página se actualiza sola con cada dato que pida la TV, sin recargar; abres esa dirección en el celular y pegas la URL M3U larga con el teclado del teléfono. Adiós a escribir 120 caracteres con el control.
-- **Reproductor ExoPlayer / Media3** (no VLC): `▲ ▼` (o CH+/CH−) cambia de canal dentro de la sección actual (zapping, sin abrir controles), `OK` abre la lista de canales, `◀ ▶` muestra controles, `Atrás` sale. En el OSD: **Opciones** (proporción **Ajustar / Rellenar / Zoom / 16:9 / 4:3**, pista de **audio** y **subtítulos** si el contenido los trae), favorito, EPG, **Sinopsis** si hay y “Desde el inicio” en películas/episodios. Escribe `0-9` para sintonizar por número de canal (`OK` confirma al instante) y usa `⏮` (`MediaPrevious`) para volver al último canal visto. En películas/episodios `◀ ▶` = ±10 s sin abrir controles. Reintento automático y fallback `.m3u8` ↔ `.ts`. Soporta HLS, MPEG-TS y MP4.
+- **Reproductor ExoPlayer / Media3** (no VLC): `▲ ▼` (o CH+/CH−) cambia de canal dentro de la sección actual (zapping, sin abrir controles), `OK` abre los controles y **Canales** muestra la lista, `◀ ▶` muestra controles, `Atrás` sale. En el OSD: **Opciones** (proporción **Ajustar / Rellenar / Zoom / 16:9 / 4:3**, pista de **audio** y **subtítulos** si el contenido los trae), favorito, EPG, **Sinopsis** si hay y “Desde el inicio” en películas/episodios. Escribe `0-9` para sintonizar por número de canal (`OK` confirma al instante) y usa `⏮` (`MediaPrevious`) para volver al último canal visto. En películas/episodios `◀ ▶` = ±10 s sin abrir controles. Reintento automático y fallback `.m3u8` ↔ `.ts`. Soporta HLS, MPEG-TS y MP4.
 - **Favoritos**, **Multi-lista** (varias listas guardadas, activar/actualizar/borrar, EPG propio opcional por lista).
 - **Headers por canal**: respeta `#EXTVLCOPT` (User-Agent/Referer), `#KODIPROP` y `|User-Agent=…` típicos de listas M3U.
 
@@ -42,8 +42,8 @@ para manejarse **solo con el control remoto (D-pad)**.
 2. En la TV: instala **Downloader by AFTVnews** desde Play Store (o activa *Opciones de desarrollador → Depuración USB/ADB*).
 3. En el PC (carpeta del repo, en PowerShell): `.\scripts\serve-apk.ps1` → muestra una URL `http://IP_DE_TU_PC:8000/app-release.apk` en la LAN (no necesita administrador; si Windows pregunta por el firewall, permitir en redes privadas).
 4. En Downloader escribe esa URL → descarga e instala. Abre **Lonco IPTV** desde la fila de apps o el launcher de Android TV.
-5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.3.2**:
-   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.2/lonco-iptv.apk`
+5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.4.0**:
+   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.4.0/lonco-iptv.apk`
    (si ya tienes Lumo TV v1.2.1 instalado, cuando salga la v1.3.0 la app te avisará y podrás actualizar desde **Ajustes → Actualizaciones** o desde el aviso de Inicio).
 6. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
    ```powershell
@@ -61,10 +61,17 @@ para manejarse **solo con el control remoto (D-pad)**.
 4. En **Películas** o **Series** elige categoría en el panel lateral (o **♥ Favoritos**); si el foco está sobre un título con sinopsis, pulsa **Sinopsis**; al salir de una película o episodio queda el progreso y aparece en **Continuar viendo**. En el OSD usa **Desde el inicio** para reiniciar.
 5. **Buscar** (Sidebar, Home o la tecla **Menú ☰** del control) busca en canales, películas y series a la vez, sin importar tildes ni mayúsculas. **Cuentas** (Sidebar) cambia de lista al instante.
 6. **Carpetas**: en el Sidebar entra a **Carpetas** → **Nueva carpeta** (ponle el nombre que quieras; puedes crear todas las que necesites). Dentro de una carpeta usa **Añadir contenido** para buscar y guardar canales, películas o series; con **Renombrar**, **Eliminar** y el corazón la administras, y **Favorito** la fija en Inicio/Favoritos. El interruptor **Incluir carpetas en el buscador global** decide si el buscador general busca también en tus carpetas; la búsqueda dentro de Carpetas y de cada carpeta funciona siempre.
-7. Dentro del reproductor: `OK` lista de canales · `▲ ▼` cambiar canal dentro de la sección actual (zapping) · `◀ ▶` ±10 s en VOD · tecla de pausa `⏯` pausa/continúa · `0-9` canal directo (`OK` confirma) · `⏮` último canal · `◀ ▶` controles en vivo (`▲ ▼` en VOD) · **Pistas y proporción** para proporción, audio y subtítulos · **Sinopsis** si la lista la trae · **Guardar en carpeta** para guardar lo que estás viendo · `Atrás` sale.
+7. Dentro del reproductor: `OK` controles → **Canales** para la lista · `▲ ▼` cambiar canal dentro de la sección actual (zapping) · `◀ ▶` ±10 s en VOD · tecla de pausa `⏯` pausa/continúa · `0-9` canal directo (`OK` confirma) · `⏮` último canal · `◀ ▶` controles en vivo (`▲ ▼` en VOD) · **Pistas y proporción** para proporción, audio y subtítulos · **Sinopsis** si la lista la trae · **Guardar en carpeta** para guardar lo que estás viendo · `Atrás` sale.
 8. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, cambiar el color de los botones y el fondo de pantalla en **Apariencia**, revisar **Actualizaciones** (versión instalada, interruptor de automáticas, **Buscar actualización** y **Actualizar**), **Ver novedades**, **Último cierre inesperado**, borrar el progreso de reproducción, limpiar historial/favoritos o borrar listas.
 
 ## Novedades
+
+### v1.4.0 (versionCode 8) — Categorías, fondos y reproducción
+
+- Ajustes conserva los 12 estilos disponibles, incluida la imagen propia cuando se ha elegido un archivo.
+- Las series vuelven a Inicio con el capítulo y la posición guardados. Abre una vez la ficha de una serie antigua para recuperar su progreso anterior.
+- Al enfocar categorías se oculta la barra principal. ◀ desde el nombre la recupera y ▶ vuelve a la misma fila. Los nombres largos se muestran completos al enfocarlos.
+- OK en TV abre los controles. El botón Canales conserva la lista y el filtro actuales. ▲ enfoca la barra y ▼ vuelve a los botones. ◀ ▶ desde la barra oculta el menú y activa la vista previa del salto. En directo requiere un canal con desplazamiento temporal.
 
 ### v1.3.2 (versionCode 7) — Arreglo de cierre al abrir
 - `UpdateManager`: el `init` que restaura el aviso guardado corría antes de inicializar `installedVersionCache` (NPE en `Application.onCreate`) cuando había una actualización detectada. Ahora va después y está protegido con `runCatching`.

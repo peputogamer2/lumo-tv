@@ -96,6 +96,7 @@ fun SeriesDetailScreen(
         runCatching { repo.seriesEpisodes(series) }
             .onSuccess { list ->
                 ui.episodes = list
+                repo.restoreEpisode(list)
                 val available = list.map { it.season }.distinct()
                 if (ui.season != null && ui.season !in available) ui.season = null
             }

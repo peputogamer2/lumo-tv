@@ -39,6 +39,7 @@ import com.lumotv.iptv.data.model.FavoriteKeys
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.ui.LiveUiState
 import com.lumotv.iptv.ui.components.CatRow
+import com.lumotv.iptv.ui.components.CategoryColumn
 import com.lumotv.iptv.ui.components.ChannelCard
 import com.lumotv.iptv.ui.components.EmptyState
 import com.lumotv.iptv.ui.components.ErrorPane
@@ -292,7 +293,7 @@ private fun LiveContent(
     }
 
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(190.dp).fillMaxHeight().padding(start = 10.dp)) {
+        CategoryColumn {
             LazyColumn(
                 state = ui.categoryListState,
                 verticalArrangement = Arrangement.spacedBy(5.dp),

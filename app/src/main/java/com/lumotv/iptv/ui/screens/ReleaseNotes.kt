@@ -1,7 +1,7 @@
 package com.lumotv.iptv.ui.screens
 
 /** Versión actual de Lonco IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
-const val CURRENT_VERSION = "1.3.2"
+const val CURRENT_VERSION = "1.4.0"
 
 /** Novedades de una versión. */
 data class ReleaseNote(
@@ -16,6 +16,17 @@ data class ReleaseNote(
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
+        ReleaseNote(
+            version = "1.4.0",
+            title = "Más espacio para explorar y controles más sencillos",
+            items = listOf(
+                "Los siete fondos nuevos se aplican y se conservan al volver a abrir la app.",
+                "Continuar viendo incluye el último episodio con progreso de cada serie. Para recuperar un capítulo antiguo, abre la ficha de su serie una vez.",
+                "En TV, Películas y Series, la columna de categorías se amplía al entrar. Pulsa ◀ desde el nombre para volver al menú lateral.",
+                "En TV en vivo, OK muestra los controles. Elige Canales para abrir la lista de la sección actual.",
+                "Con los controles abiertos, ▲ selecciona la barra. Usa ◀ ▶ para desplazarte y mantenlas pulsadas para acelerar. En directo depende de que el canal permita retroceder."
+            )
+        ),
         ReleaseNote(
             version = "1.3.2",
             title = "Arreglo: la app se cerraba al abrir",

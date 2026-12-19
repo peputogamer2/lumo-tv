@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -192,6 +193,8 @@ fun PlayerScreen(
 
     val rootFocus = remember { FocusRequester() }
     val infoFirstButton = remember { FocusRequester() }
+    val timelineFocus = remember { FocusRequester() }
+    var onTimeline by remember(channel.id, overlay) { mutableStateOf(false) }
     val channelListFocus = remember { FocusRequester() }
     val optionsFocus = remember { FocusRequester() }
     val optionsFallbackFocus = remember { FocusRequester() }
@@ -423,12 +426,12 @@ fun PlayerScreen(
         }
         when (overlay) {
             Overlay.NONE -> {
-                delay(80)
+                if (seekHoldDir == 0) delay(80)
                 runCatching { rootFocus.requestFocus() }
             }
             Overlay.INFO -> {
                 delay(100)
-                runCatching { infoFirstButton.requestFocus() }
+                if (!onTimeline) runCatching { infoFirstButton.requestFocus() }
             }
             Overlay.CHANNELS -> {
                 repeat(4) {
@@ -591,7 +594,10 @@ fun PlayerScreen(
                     else -> 50L to 120
                 }
                 delay(pauseMs)
-                if (channel.kind == MediaKind.LIVE || errorMessage != null) break
+                if (errorMessage != null || (isLive && !exo.isCurrentMediaItemSeekable)) {
+                    stopSeekHold()
+                    break
+                }
                 tick += 1
                 total += stepSeconds * 1000L
                 applySeek(dir, stepSeconds * 1000L, total)
@@ -602,7 +608,7 @@ fun PlayerScreen(
     val onKey: (KeyEvent) -> Boolean = { ev ->
         var handled = false
         // Al soltar ◀ ▶ / ⏪ ⏩ se detiene el salto acelerado.
-        if (!folderPickerOpen && ev.type == KeyEventType.KeyUp && seekHoldDir != 0) {
+        if (!folderPickerOpen && ev.type == KeyEventType.KeyUp && ev.key == seekHeldKey) {
             stopSeekHold()
             handled = true
         }
@@ -640,8 +646,6 @@ fun PlayerScreen(
                             Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
                                 if (isLive && numBuffer.isNotEmpty()) {
                                     commitNumber()
-                                } else if (isLive) {
-                                    overlay = Overlay.CHANNELS
                                 } else {
                                     overlayStamp += 1
                                     overlay = Overlay.INFO
@@ -684,7 +688,7 @@ fun PlayerScreen(
                             // retroceden sin abrir los controles (solo se ve el aviso de ±N s).
                             Key.DirectionLeft, Key.DirectionRight -> {
                                 val dir = if (ev.key == Key.DirectionRight) 1 else -1
-                                if (isLive) {
+                                if (isLive && seekHoldDir == 0) {
                                     overlayStamp += 1
                                     overlay = Overlay.INFO
                                 } else {
@@ -732,6 +736,18 @@ fun PlayerScreen(
                                 overlay = Overlay.NONE
                             }
                             handled = true
+                        } else if (ev.key == Key.DirectionUp) {
+                            if (!onTimeline) runCatching { timelineFocus.requestFocus() }
+                            handled = true
+                        } else if (onTimeline && ev.key == Key.DirectionDown) {
+                            runCatching { infoFirstButton.requestFocus() }
+                            handled = true
+                        } else if (onTimeline && (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight)) {
+                            if (!isLive || (exo.isCurrentMediaItemSeekable && exo.duration > 0)) {
+                                overlay = Overlay.NONE
+                                startSeekHold(if (ev.key == Key.DirectionRight) 1 else -1, ev.key)
+                            }
+                            handled = true
                         } else if (isLive && ev.key == Key.MediaPrevious) {
                             goPrevious()
                             handled = true
@@ -749,7 +765,8 @@ fun PlayerScreen(
                     }
                     Overlay.CHANNELS -> {
                         if (ev.key == Key.Back || ev.key == Key.Escape) {
-                            overlay = Overlay.NONE
+                            overlayStamp += 1
+                            overlay = Overlay.INFO
                             handled = true
                         }
                     }
@@ -845,6 +862,24 @@ fun PlayerScreen(
             val d = exo.duration
             value = if (d > 0 && d != C.TIME_UNSET) d else 0L
             delay(700)
+        }
+    }
+    val canScrub = !isLive || (duration > 0 && exo.isCurrentMediaItemSeekable)
+    val timeline: @Composable (Float) -> Unit = { fraction ->
+        FocusableSurface(
+            onClick = { runCatching { infoFirstButton.requestFocus() } },
+            modifier = Modifier.fillMaxWidth().onFocusChanged { onTimeline = it.isFocused },
+            focusRequester = timelineFocus,
+            focusedScale = 1f,
+            shape = RoundedCornerShape(8.dp),
+            background = Color.Transparent,
+            focusedBackground = Lumo.SurfaceHigh,
+            onClickLabel = "Volver a los controles"
+        ) { focused ->
+            ProgressLine(
+                fraction,
+                Modifier.padding(horizontal = 8.dp, vertical = if (focused) 10.dp else 7.dp)
+            )
         }
     }
 
@@ -1005,8 +1040,11 @@ fun PlayerScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            timeline(
+                                if (canScrub && duration > 0) position.toFloat() / duration.toFloat()
+                                else current?.progress(now) ?: 1f
+                            )
                             if (current != null) {
-                                ProgressLine(current.progress(now))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         "${formatTime(current.startMs)} – ${formatTime(current.stopMs)}",
@@ -1031,7 +1069,7 @@ fun PlayerScreen(
                                 .filter { it.isNotBlank() }.distinct().joinToString(" · ")
                             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Lumo.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val frac = if (duration > 0) position.toFloat() / duration.toFloat() else 0f
-                            ProgressLine(frac)
+                            timeline(frac)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(formatTime(position), style = MaterialTheme.typography.labelSmall, color = Lumo.TextSecondary)
                                 Spacer(Modifier.weight(1f))
@@ -1100,8 +1138,12 @@ fun PlayerScreen(
                     ) { repo.toggleFavorite(channel.id) }
                 }
                 Text(
-                    if (isLive) "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ▲ ▼ cambia de canal, 0-9 canal directo, OK abre la lista"
-                    else "OK: seleccionar  ·  Atrás: cerrar controles  ·  sin controles: ◀ ▶ ±10 s (mantén para acelerar), ⏯ pausa",
+                    when {
+                        onTimeline && !canScrub -> "En directo sin retroceso  ·  ▼ Volver a los controles"
+                        onTimeline -> "◀ ▶ Saltar 10 s  ·  Mantén para acelerar  ·  ▼ Controles"
+                        isLive -> "OK Canales para ver la lista  ·  ▲ Barra de tiempo  ·  Atrás Cerrar"
+                        else -> "▲ Barra de tiempo  ·  OK Seleccionar  ·  Atrás Cerrar"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = Lumo.TextMuted,
                     maxLines = 1,

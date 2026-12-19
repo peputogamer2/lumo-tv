@@ -24,6 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +73,9 @@ fun CatRow(
     favorite: Boolean? = null,
     onToggleFavorite: (() -> Unit)? = null
 ) {
+    val navigation = LocalCategories.current
+    val fallback = remember { FocusRequester() }
+    val rowFocus = focusRequester ?: fallback
     val isFavorite = favorite == true
     val showHeart = favorite != null && onToggleFavorite != null
     Row(
@@ -76,22 +85,29 @@ fun CatRow(
     ) {
         FocusableSurface(
             onClick = onClick,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f)
+                .onFocusChanged { if (it.isFocused) navigation?.enter(rowFocus) }
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && navigation?.expanded == true) {
+                        navigation.showMain()
+                        true
+                    } else false
+                },
             shape = CatRowShape,
             focusedScale = 1.03f,
             background = if (selected) Lumo.AccentSoft else Color.Transparent,
             focusedBackground = if (selected) Lumo.AccentSoft else Lumo.SurfaceHigh,
-            focusRequester = focusRequester
+            focusRequester = rowFocus
         ) { focused ->
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (selected) Lumo.Accent else if (focused) Lumo.TextPrimary else Lumo.TextSecondary,
-                    maxLines = 1,
+                    maxLines = if (focused) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )

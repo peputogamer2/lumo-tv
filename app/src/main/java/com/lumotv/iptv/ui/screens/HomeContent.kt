@@ -54,6 +54,7 @@ import com.lumotv.iptv.data.model.Folder
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.data.model.PlaybackProgress
+import com.lumotv.iptv.data.model.WatchHistory
 import com.lumotv.iptv.data.model.PlaylistSource
 import com.lumotv.iptv.data.model.SectionRef
 import com.lumotv.iptv.data.model.SourceType
@@ -112,7 +113,7 @@ internal fun HomeContent(
 ) {
     val firstFocus = remember { FocusRequester() }
     val restoreFocus = remember { FocusRequester() }
-    val hero = recents.firstOrNull() ?: catalog.live.firstOrNull() ?: catalog.movies.firstOrNull() ?: catalog.series.firstOrNull()
+    val hero = recents.firstOrNull { it.kind != MediaKind.EPISODE || progress[it.id]?.canResume == true } ?: catalog.live.firstOrNull() ?: catalog.movies.firstOrNull() ?: catalog.series.firstOrNull()
     val restoreKey = homeState.lastFocusKey?.takeIf { it != "hero" }
 
     fun trackFocus(key: String): Modifier = Modifier.onFocusChanged { if (it.isFocused) homeState.lastFocusKey = key }
@@ -157,14 +158,11 @@ internal fun HomeContent(
     }
 
     val resumeItems = remember(recents, progress) {
-        recents.mapNotNull { ch ->
-            val p = progress[ch.id] ?: return@mapNotNull null
-            if (p.canResume || p.fraction >= 0.02f) ch to p else null
-        }.sortedByDescending { it.second.updatedAt }
+        WatchHistory.resume(recents, progress)
     }
     val recentRest = remember(recents, resumeItems) {
         val shown = resumeItems.mapTo(HashSet()) { it.first.id }
-        recents.filterNot { it.id in shown }
+        recents.filterNot { it.id in shown || it.kind == MediaKind.EPISODE }
     }
     val resumeChannels = remember(resumeItems) { resumeItems.map { it.first } }
 
@@ -222,7 +220,7 @@ internal fun HomeContent(
                     HeroBanner(
                         hero = hero,
                         catalog = catalog,
-                        isRecent = recents.isNotEmpty(),
+                        isRecent = recents.any { it.id == hero.id },
                         onPlay = {
                             val list = when (hero.kind) {
                                 MediaKind.LIVE -> catalog.live

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -58,6 +59,8 @@ import com.lumotv.iptv.data.update.UpdateState
 import com.lumotv.iptv.data.xtream.XtreamApi
 import com.lumotv.iptv.ui.components.FolderPickerOverlay
 import com.lumotv.iptv.ui.components.LumoBackground
+import com.lumotv.iptv.ui.components.CategoryNavigation
+import com.lumotv.iptv.ui.components.LocalCategories
 import com.lumotv.iptv.ui.components.Sidebar
 import com.lumotv.iptv.ui.components.TvButton
 import com.lumotv.iptv.ui.player.PlayerScreen
@@ -401,6 +404,7 @@ fun LumoApp(repo: CatalogRepository) {
         else -> {
             LumoTheme {
                 LumoBackground {
+                    val categories = remember(current, stateSourceId) { CategoryNavigation() }
                     Row(
                         Modifier
                             .fillMaxSize()
@@ -434,221 +438,238 @@ fun LumoApp(repo: CatalogRepository) {
                                 }
                             }
                     ) {
-                        Sidebar(
-                            current = current,
-                            onNavigate = { navigate(it) },
-                            onSearch = { startSearch(null) },
-                            sourceName = activeSource?.name,
-                            liveCount = catalog?.live?.size ?: 0,
-                            loading = status is LoadStatus.Loading
-                        )
+                        if (!categories.expanded) {
+                            Sidebar(
+                                current = current,
+                                onNavigate = { navigate(it) },
+                                onSearch = { startSearch(null) },
+                                sourceName = activeSource?.name,
+                                liveCount = catalog?.live?.size ?: 0,
+                                loading = status is LoadStatus.Loading,
+                                selectedFocus = categories.mainEntry,
+                                modifier = Modifier.onPreviewKeyEvent { ev ->
+                                    ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight &&
+                                        runCatching { categories.lastRow?.requestFocus() == true }.getOrDefault(false)
+                                }
+                            )
+                            LaunchedEffect(categories, categories.returning) {
+                                if (categories.returning) {
+                                    runCatching { categories.mainEntry.requestFocus() }
+                                    categories.returning = false
+                                }
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            when (current) {
-                                Route.Home -> HomeScreen(
-                                    catalog = catalog,
-                                    sources = sources,
-                                    activeSourceId = activeSourceId,
-                                    status = status,
-                                    recents = recents,
-                                    progress = progress,
-                                    onOpen = { openChannel(it) },
-                                    onPlay = { ch, q, i -> play(ch, q, i) },
-                                    onNavigate = { navigate(it) },
-                                    onAddM3u = { startAddM3u() },
-                                    onAddXtream = { startAddXtream() },
-                                    onSwitchSource = { id -> repo.setActiveSource(id) },
-                                    onSearch = { startSearch(null) },
-                                    onRetry = { repo.loadActive(true) },
-                                    favorites = favorites,
-                                    favoriteSections = favoriteSections,
-                                    onOpenFavorites = { tab -> openFavoritesTab(tab) },
-                                    onOpenFavoriteSection = { ref -> openFavoriteSection(ref) },
-                                    updateAvailable = availableRelease,
-                                    updateDownloading = updateDownloading,
-                                    onUpdate = { updateManager?.startUpdate() },
-                                    onDismissUpdate = { updateManager?.dismissAvailable() },
-                                    folders = folders,
-                                    favoriteFolders = favoriteFolders,
-                                    onOpenFolder = { push(Route.FolderDetail(it)) },
-                                    onToggleFolderFavorite = { repo.toggleFolderFavorite(it) },
-                                    homeState = screenState.home(stateSourceId),
-                                    exitHint = exitHint
-                                )
-                                Route.Live -> LiveScreen(
-                                    catalog = catalog,
-                                    status = status,
-                                    favorites = favorites,
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    onSearch = { startSearch(MediaKind.LIVE) },
-                                    onRefresh = { repo.loadActive(true) },
-                                    onRetry = { repo.loadActive(true) },
-                                    favoriteSections = favoriteSections,
-                                    onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
-                                    uiState = screenState.live(stateSourceId)
-                                )
-                                Route.Movies -> VodScreen(
-                                    kind = MediaKind.MOVIE,
-                                    catalog = catalog,
-                                    status = status,
-                                    progress = progress,
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    onOpen = { openChannel(it) },
-                                    onSearch = { startSearch(MediaKind.MOVIE) },
-                                    onRetry = { repo.loadActive(true) },
-                                    onRefresh = { repo.loadActive(true) },
-                                    favorites = favorites,
-                                    favoriteSections = favoriteSections,
-                                    onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
-                                    uiState = screenState.vod(stateSourceId, MediaKind.MOVIE)
-                                )
-                                Route.Series -> VodScreen(
-                                    kind = MediaKind.SERIES,
-                                    catalog = catalog,
-                                    status = status,
-                                    progress = progress,
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    onOpen = { openChannel(it) },
-                                    onSearch = { startSearch(MediaKind.SERIES) },
-                                    onRetry = { repo.loadActive(true) },
-                                    onRefresh = { repo.loadActive(true) },
-                                    favorites = favorites,
-                                    favoriteSections = favoriteSections,
-                                    onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
-                                    uiState = screenState.vod(stateSourceId, MediaKind.SERIES)
-                                )
-                                is Route.SeriesDetail -> SeriesDetailScreen(
-                                    series = current.series,
-                                    repo = repo,
-                                    progress = progress,
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    favorites = favorites,
-                                    onToggleFavorite = { repo.toggleFavorite(it) },
-                                    onAddToFolder = { folderPickerTarget = it },
-                                    uiState = screenState.seriesDetail(current.series.sourceId, current.series.id)
-                                )
-                                Route.Favorites -> FavoritesScreen(
-                                    catalog = catalog,
-                                    favorites = favorites,
-                                    onOpen = { openChannel(it) },
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    onToggleFavorite = { repo.toggleFavorite(it) },
-                                    onGoLive = { navigate(Route.Live) },
-                                    progress = progress,
-                                    favoriteSections = favoriteSections,
-                                    onGoMovies = { navigate(Route.Movies) },
-                                    onGoSeries = { navigate(Route.Series) },
-                                    onOpenFavoriteSection = { openFavoriteSection(it) },
-                                    favoriteFolders = favoriteFolders,
-                                    folders = folders,
-                                    onOpenFolder = { push(Route.FolderDetail(it)) },
-                                    uiState = screenState.favorites(stateSourceId)
-                                )
-                                Route.Accounts -> AccountsScreen(
-                                    sources = sources,
-                                    activeSourceId = activeSourceId,
-                                    catalog = catalog,
-                                    status = status,
-                                    onSelect = { id ->
-                                        if (id != activeSourceId) {
-                                            repo.setActiveSource(id)
-                                            navigate(Route.Home)
-                                        } else navigate(Route.Home)
-                                    },
-                                    onAddM3u = { startAddM3u() },
-                                    onAddXtream = { startAddXtream() },
-                                    onGoSettings = { navigate(Route.Settings) },
-                                    onRetry = { repo.loadActive(true) }
-                                )
-                                Route.Settings -> SettingsScreen(
-                                    repo = repo,
-                                    sources = sources,
-                                    activeSourceId = activeSourceId,
-                                    activeSource = activeSource,
-                                    catalog = catalog,
-                                    status = status,
-                                    onAddM3u = { startAddM3u() },
-                                    onAddXtream = { startAddXtream() },
-                                    onImportFile = { runCatching { filePicker.launch(arrayOf("*/*")) } },
-                                    onEditEpg = { source ->
-                                        askText(
-                                            "URL de la guía EPG (XMLTV)",
-                                            "https://…/epg.xml o epg.xml.gz · vacío para quitar",
-                                            initial = source.epgUrl,
-                                            doneLabel = "Guardar"
-                                        ) { url -> repo.setEpgUrl(source.id, url) }
-                                    },
-                                    onRetry = { repo.loadActive(true) }
-                                )
-                                is Route.Search -> SearchScreen(
-                                    query = current.query,
-                                    kind = current.kind,
-                                    catalog = catalog,
-                                    favorites = favorites,
-                                    progress = progress,
-                                    onOpen = { openChannel(it) },
-                                    onEditQuery = { startSearch(current.kind) },
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    includeFolders = searchFolders,
-                                    folders = folders,
-                                    onOpenFolder = { push(Route.FolderDetail(it)) },
-                                    onToggleIncludeFolders = { repo.setSearchFolders(!searchFolders) },
-                                    uiState = screenState.search(stateSourceId, current.query)
-                                )
-                                Route.Folders -> FoldersScreen(
-                                    catalog = catalog,
-                                    folders = folders,
-                                    favoriteFolders = favoriteFolders,
-                                    searchFolders = searchFolders,
-                                    onOpenFolder = { push(Route.FolderDetail(it)) },
-                                    onCreateFolder = {
-                                        askText(
-                                            "Nombre de la carpeta",
-                                            "Ej: Mis favoritos",
-                                            doneLabel = "Crear"
-                                        ) { name -> repo.createFolder(name) }
-                                    },
-                                    onToggleFolderFavorite = { repo.toggleFolderFavorite(it) },
-                                    onSetSearchFolders = { repo.setSearchFolders(it) },
-                                    onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                    onOpen = { openChannel(it) },
-                                    onAskText = { title, hint, initial, doneLabel, onDone ->
-                                        askText(title, hint, initial, doneLabel, onDone)
-                                    },
-                                    progress = progress,
-                                    uiState = screenState.folders(stateSourceId)
-                                )
-                                is Route.FolderDetail -> {
-                                    val folder: Folder? = folders.firstOrNull { it.id == current.folderId }
-                                    FolderDetailScreen(
-                                        folder = folder,
+                            CompositionLocalProvider(LocalCategories provides categories) {
+                                when (current) {
+                                    Route.Home -> HomeScreen(
                                         catalog = catalog,
-                                        favorite = current.folderId in favoriteFolders,
-                                        progress = progress,
-                                        uiState = screenState.folderDetail(stateSourceId, current.folderId),
-                                        addState = addContentState(current.folderId),
-                                        onBack = { pop() },
-                                        onToggleFolderFavorite = { repo.toggleFolderFavorite(current.folderId) },
-                                        onRename = {
-                                            folder?.let { f ->
-                                                askText(
-                                                    "Renombrar carpeta",
-                                                    "Nombre de la carpeta",
-                                                    initial = f.name,
-                                                    doneLabel = "Guardar"
-                                                ) { value -> repo.renameFolder(f.id, value) }
-                                            }
+                                        sources = sources,
+                                        activeSourceId = activeSourceId,
+                                        status = status,
+                                        recents = remember(recents, stateSourceId) {
+                                            recents.filter { it.sourceId == stateSourceId }
                                         },
-                                        onDelete = { repo.deleteFolder(current.folderId) },
+                                        progress = progress,
+                                        onOpen = { openChannel(it) },
+                                        onPlay = { ch, q, i -> play(ch, q, i) },
+                                        onNavigate = { navigate(it) },
+                                        onAddM3u = { startAddM3u() },
+                                        onAddXtream = { startAddXtream() },
+                                        onSwitchSource = { id -> repo.setActiveSource(id) },
+                                        onSearch = { startSearch(null) },
+                                        onRetry = { repo.loadActive(true) },
+                                        favorites = favorites,
+                                        favoriteSections = favoriteSections,
+                                        onOpenFavorites = { tab -> openFavoritesTab(tab) },
+                                        onOpenFavoriteSection = { ref -> openFavoriteSection(ref) },
+                                        updateAvailable = availableRelease,
+                                        updateDownloading = updateDownloading,
+                                        onUpdate = { updateManager?.startUpdate() },
+                                        onDismissUpdate = { updateManager?.dismissAvailable() },
+                                        folders = folders,
+                                        favoriteFolders = favoriteFolders,
+                                        onOpenFolder = { push(Route.FolderDetail(it)) },
+                                        onToggleFolderFavorite = { repo.toggleFolderFavorite(it) },
+                                        homeState = screenState.home(stateSourceId),
+                                        exitHint = exitHint
+                                    )
+                                    Route.Live -> LiveScreen(
+                                        catalog = catalog,
+                                        status = status,
+                                        favorites = favorites,
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        onSearch = { startSearch(MediaKind.LIVE) },
+                                        onRefresh = { repo.loadActive(true) },
+                                        onRetry = { repo.loadActive(true) },
+                                        favoriteSections = favoriteSections,
+                                        onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
+                                        uiState = screenState.live(stateSourceId)
+                                    )
+                                    Route.Movies -> VodScreen(
+                                        kind = MediaKind.MOVIE,
+                                        catalog = catalog,
+                                        status = status,
+                                        progress = progress,
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        onOpen = { openChannel(it) },
+                                        onSearch = { startSearch(MediaKind.MOVIE) },
+                                        onRetry = { repo.loadActive(true) },
+                                        onRefresh = { repo.loadActive(true) },
+                                        favorites = favorites,
+                                        favoriteSections = favoriteSections,
+                                        onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
+                                        uiState = screenState.vod(stateSourceId, MediaKind.MOVIE)
+                                    )
+                                    Route.Series -> VodScreen(
+                                        kind = MediaKind.SERIES,
+                                        catalog = catalog,
+                                        status = status,
+                                        progress = progress,
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        onOpen = { openChannel(it) },
+                                        onSearch = { startSearch(MediaKind.SERIES) },
+                                        onRetry = { repo.loadActive(true) },
+                                        onRefresh = { repo.loadActive(true) },
+                                        favorites = favorites,
+                                        favoriteSections = favoriteSections,
+                                        onToggleSectionFavorite = { repo.toggleSectionFavorite(it) },
+                                        uiState = screenState.vod(stateSourceId, MediaKind.SERIES)
+                                    )
+                                    is Route.SeriesDetail -> SeriesDetailScreen(
+                                        series = current.series,
+                                        repo = repo,
+                                        progress = progress,
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        favorites = favorites,
+                                        onToggleFavorite = { repo.toggleFavorite(it) },
+                                        onAddToFolder = { folderPickerTarget = it },
+                                        uiState = screenState.seriesDetail(current.series.sourceId, current.series.id)
+                                    )
+                                    Route.Favorites -> FavoritesScreen(
+                                        catalog = catalog,
+                                        favorites = favorites,
+                                        onOpen = { openChannel(it) },
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        onToggleFavorite = { repo.toggleFavorite(it) },
+                                        onGoLive = { navigate(Route.Live) },
+                                        progress = progress,
+                                        favoriteSections = favoriteSections,
+                                        onGoMovies = { navigate(Route.Movies) },
+                                        onGoSeries = { navigate(Route.Series) },
+                                        onOpenFavoriteSection = { openFavoriteSection(it) },
+                                        favoriteFolders = favoriteFolders,
+                                        folders = folders,
+                                        onOpenFolder = { push(Route.FolderDetail(it)) },
+                                        uiState = screenState.favorites(stateSourceId)
+                                    )
+                                    Route.Accounts -> AccountsScreen(
+                                        sources = sources,
+                                        activeSourceId = activeSourceId,
+                                        catalog = catalog,
+                                        status = status,
+                                        onSelect = { id ->
+                                            if (id != activeSourceId) {
+                                                repo.setActiveSource(id)
+                                                navigate(Route.Home)
+                                            } else navigate(Route.Home)
+                                        },
+                                        onAddM3u = { startAddM3u() },
+                                        onAddXtream = { startAddXtream() },
+                                        onGoSettings = { navigate(Route.Settings) },
+                                        onRetry = { repo.loadActive(true) }
+                                    )
+                                    Route.Settings -> SettingsScreen(
+                                        repo = repo,
+                                        sources = sources,
+                                        activeSourceId = activeSourceId,
+                                        activeSource = activeSource,
+                                        catalog = catalog,
+                                        status = status,
+                                        onAddM3u = { startAddM3u() },
+                                        onAddXtream = { startAddXtream() },
+                                        onImportFile = { runCatching { filePicker.launch(arrayOf("*/*")) } },
+                                        onEditEpg = { source ->
+                                            askText(
+                                                "URL de la guía EPG (XMLTV)",
+                                                "https://…/epg.xml o epg.xml.gz · vacío para quitar",
+                                                initial = source.epgUrl,
+                                                doneLabel = "Guardar"
+                                            ) { url -> repo.setEpgUrl(source.id, url) }
+                                        },
+                                        onRetry = { repo.loadActive(true) }
+                                    )
+                                    is Route.Search -> SearchScreen(
+                                        query = current.query,
+                                        kind = current.kind,
+                                        catalog = catalog,
+                                        favorites = favorites,
+                                        progress = progress,
+                                        onOpen = { openChannel(it) },
+                                        onEditQuery = { startSearch(current.kind) },
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        includeFolders = searchFolders,
+                                        folders = folders,
+                                        onOpenFolder = { push(Route.FolderDetail(it)) },
+                                        onToggleIncludeFolders = { repo.setSearchFolders(!searchFolders) },
+                                        uiState = screenState.search(stateSourceId, current.query)
+                                    )
+                                    Route.Folders -> FoldersScreen(
+                                        catalog = catalog,
+                                        folders = folders,
+                                        favoriteFolders = favoriteFolders,
+                                        searchFolders = searchFolders,
+                                        onOpenFolder = { push(Route.FolderDetail(it)) },
+                                        onCreateFolder = {
+                                            askText(
+                                                "Nombre de la carpeta",
+                                                "Ej: Mis favoritos",
+                                                doneLabel = "Crear"
+                                            ) { name -> repo.createFolder(name) }
+                                        },
+                                        onToggleFolderFavorite = { repo.toggleFolderFavorite(it) },
+                                        onSetSearchFolders = { repo.setSearchFolders(it) },
+                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                        onOpen = { openChannel(it) },
                                         onAskText = { title, hint, initial, doneLabel, onDone ->
                                             askText(title, hint, initial, doneLabel, onDone)
                                         },
-                                        onPlay = { ch, queue, index -> play(ch, queue, index) },
-                                        onOpen = { openChannel(it) },
-                                        onAddItem = { chId -> repo.toggleFolderItem(current.folderId, chId) },
-                                        onRemoveItem = { chId -> repo.removeFromFolder(current.folderId, chId) }
+                                        progress = progress,
+                                        uiState = screenState.folders(stateSourceId)
                                     )
+                                    is Route.FolderDetail -> {
+                                        val folder: Folder? = folders.firstOrNull { it.id == current.folderId }
+                                        FolderDetailScreen(
+                                            folder = folder,
+                                            catalog = catalog,
+                                            favorite = current.folderId in favoriteFolders,
+                                            progress = progress,
+                                            uiState = screenState.folderDetail(stateSourceId, current.folderId),
+                                            addState = addContentState(current.folderId),
+                                            onBack = { pop() },
+                                            onToggleFolderFavorite = { repo.toggleFolderFavorite(current.folderId) },
+                                            onRename = {
+                                                folder?.let { f ->
+                                                    askText(
+                                                        "Renombrar carpeta",
+                                                        "Nombre de la carpeta",
+                                                        initial = f.name,
+                                                        doneLabel = "Guardar"
+                                                    ) { value -> repo.renameFolder(f.id, value) }
+                                                }
+                                            },
+                                            onDelete = { repo.deleteFolder(current.folderId) },
+                                            onAskText = { title, hint, initial, doneLabel, onDone ->
+                                                askText(title, hint, initial, doneLabel, onDone)
+                                            },
+                                            onPlay = { ch, queue, index -> play(ch, queue, index) },
+                                            onOpen = { openChannel(it) },
+                                            onAddItem = { chId -> repo.toggleFolderItem(current.folderId, chId) },
+                                            onRemoveItem = { chId -> repo.removeFromFolder(current.folderId, chId) }
+                                        )
+                                    }
+                                    is Route.Player -> Unit
                                 }
-                                is Route.Player -> Unit
                             }
                         }
                     }

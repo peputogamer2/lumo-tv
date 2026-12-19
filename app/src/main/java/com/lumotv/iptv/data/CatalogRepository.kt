@@ -3,6 +3,8 @@ package com.lumotv.iptv.data
 import android.content.Context
 import android.net.Uri
 import com.lumotv.iptv.data.m3u.M3uParser
+import com.lumotv.iptv.data.model.BackgroundStyle
+import com.lumotv.iptv.data.model.WatchHistory
 import com.lumotv.iptv.data.model.Catalog
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.DEFAULT_USER_AGENT
@@ -97,9 +99,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
 
     private val _backgroundId = MutableStateFlow(
         store.loadBackgroundId().let { stored ->
-            val valid = stored in BACKGROUND_IDS
-            val usable = valid && !(stored == "imagen" && _backgroundImagePath.value == null)
-            val safe = if (usable) stored else "plano"
+            val safe = BackgroundStyle.resolve(stored, _backgroundImagePath.value != null).id
             if (safe != stored) store.saveBackgroundId(safe)
             safe
         }
@@ -504,6 +504,8 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         _sources.value = updated
         store.saveSources(updated)
         store.deleteCache(id)
+        _recents.value = _recents.value.filterNot { it.sourceId == id }
+        store.saveRecents(_recents.value)
         seriesCache.clear()
         if (_activeSourceId.value == id || _activeSourceId.value == null) {
             cancelEpg()
@@ -578,16 +580,21 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     }
 
     fun addRecent(channel: Channel) {
-        if (channel.kind == MediaKind.EPISODE) return
         val current = _recents.value
-        val next = ArrayList<Channel>(minOf(current.size + 1, MAX_RECENTS))
-        next.add(channel)
-        for (c in current) {
-            if (next.size >= MAX_RECENTS) break
-            if (c.id != channel.id) next.add(c)
-        }
+        // Una apertura accidental o un error de red no deben reemplazar el capítulo anterior.
+        if (channel.kind == MediaKind.EPISODE && _progress.value[channel.id]?.canResume != true) return
+        if (current.firstOrNull() == channel) return
+        val next = WatchHistory.remember(current, channel, MAX_RECENTS)
         _recents.value = next
         store.saveRecents(next)
+    }
+
+    /** En versiones anteriores solo se guardaba el ID del episodio. Al abrir la
+     * serie recuperamos su ficha sin pedir el catálogo de cada serie al inicio. */
+    fun restoreEpisode(episodes: List<Channel>) {
+        val latest = WatchHistory.latestEpisode(episodes, _progress.value) ?: return
+        if (_recents.value.any { it.id == latest.id }) return
+        addRecent(latest)
     }
 
     fun clearRecents() {
@@ -646,6 +653,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         } else {
             _progress.value = next
         }
+        if (channel.kind == MediaKind.EPISODE && entry.canResume) addRecent(channel)
         persistProgress()
     }
 
@@ -675,11 +683,11 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         store.savePaletteId(clean)
     }
 
-    /** Elige el estilo de fondo ("plano", "aurora", "textura", "ondas" o "imagen"). */
+    /** Ajustes y persistencia usan el mismo catálogo de fondos. */
     fun setBackground(id: String) {
         val clean = id.trim().lowercase(java.util.Locale.ROOT)
         if (clean.isEmpty() || clean == _backgroundId.value) return
-        if (clean !in BACKGROUND_IDS) return
+        if (BackgroundStyle.entries.none { it.id == clean }) return
         if (clean == "imagen") {
             val path = _backgroundImagePath.value
             if (path == null || !File(path).exists()) return
@@ -910,7 +918,6 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         private const val PROGRESS_START_MS = 5_000L
         private const val PROGRESS_END_MS = 15_000L
         private const val STREAM_BUFFER = 1 shl 16
-        private val BACKGROUND_IDS = setOf("plano", "aurora", "textura", "ondas", "imagen")
         private val SECTION_ORDER = listOf(MediaKind.LIVE, MediaKind.MOVIE, MediaKind.SERIES)
     }
 }

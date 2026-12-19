@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,7 +62,8 @@ fun Sidebar(
     sourceName: String?,
     liveCount: Int,
     loading: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedFocus: FocusRequester? = null
 ) {
     val section = current.navSection()
     val entries = remember(section, current) {
@@ -118,6 +120,7 @@ fun Sidebar(
             entries.forEach { entry ->
                 FocusableSurface(
                     onClick = entry.onClick,
+                    focusRequester = if (entry.selected) selectedFocus else null,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 0.5.dp),
                     shape = RoundedCornerShape(11.dp),
                     focusedScale = 1.03f,

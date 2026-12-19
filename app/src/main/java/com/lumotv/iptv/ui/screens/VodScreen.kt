@@ -43,6 +43,7 @@ import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.data.model.PlaybackProgress
 import com.lumotv.iptv.ui.VodUiState
 import com.lumotv.iptv.ui.components.CatRow
+import com.lumotv.iptv.ui.components.CategoryColumn
 import com.lumotv.iptv.ui.components.EmptyState
 import com.lumotv.iptv.ui.components.ErrorPane
 import com.lumotv.iptv.ui.components.LoadingPane
@@ -273,7 +274,7 @@ private fun VodContent(
 
     val isMovie = kind == MediaKind.MOVIE
     Row(Modifier.fillMaxSize().padding(top = 20.dp, bottom = 18.dp)) {
-        Column(Modifier.width(190.dp).fillMaxHeight().padding(start = 10.dp)) {
+        CategoryColumn {
             Text(
                 "Categorías",
                 style = MaterialTheme.typography.labelMedium,

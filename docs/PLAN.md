@@ -1,5 +1,13 @@
 # Plan de trabajo — Lonco IPTV (antes Lumo TV)
 
+## v1.4.0 · Pruebas de aceptación
+
+- Elegir cada fondo y reiniciar. Verificar el estilo y el acento recuperados.
+- Ver más de 15 s de dos episodios de la misma serie y salir antes de los últimos 20 s. Comprobar que Inicio reanuda el último y que los cambios de canal no lo desplazan.
+- En TV, Películas y Series, comprobar nombres largos, corazón de favoritos, vuelta al menú con ◀ y regreso a la categoría con ▶.
+- En TV comprobar OK, Canales, lista filtrada y Atrás. Con los controles de un episodio abiertos probar ▲, pulsación corta y sostenida de ◀ ▶, y soltar tanto en pausa como durante la reproducción.
+- En directo verificar una señal con retroceso y otra sin él. Comprobar que se mantienen el cambio de canal con ▲ ▼ y la entrada por número.
+
 ## Objetivo
 Reproductor IPTV para TCL Google TV / Android TV con UI moderna, intuitiva y 100 % manejable con el control remoto (D-pad), compatible con listas M3U y Xtream Codes que agrega el usuario (la app no incluye ni vende listas ni contenido).
 
