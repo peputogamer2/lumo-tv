@@ -41,7 +41,7 @@ class ViewerPrefsTest {
         val a = TrackMemoryRules.keyFor(MediaKind.EPISODE, "src", "ep1", "77", "Serie")
         val b = TrackMemoryRules.keyFor(MediaKind.EPISODE, "src", "ep2", "77", "Serie")
         assertEquals(a, b)
-        assertEquals("m|mov", TrackMemoryRules.keyFor(MediaKind.MOVIE, "src", "mov", "", ""))
+        assertEquals("m|src|mov", TrackMemoryRules.keyFor(MediaKind.MOVIE, "src", "mov", "", ""))
         assertNull(TrackMemoryRules.keyFor(MediaKind.LIVE, "src", "ch", "", ""))
     }
 

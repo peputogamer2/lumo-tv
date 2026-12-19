@@ -155,11 +155,11 @@ data class TrackCandidate(val language: String, val label: String)
 object TrackMemoryRules {
     /** Película: su propio id. Episodio: la serie completa (vale para todos sus capítulos). En vivo: no se recuerda. */
     fun keyFor(kind: MediaKind, sourceId: String, id: String, seriesId: String, seriesName: String): String? = when (kind) {
-        MediaKind.MOVIE -> "m|$id"
+        MediaKind.MOVIE -> "m|$sourceId|$id"
         MediaKind.EPISODE -> when {
             seriesId.isNotBlank() -> "s|$sourceId|$seriesId"
             seriesName.isNotBlank() -> "s|$sourceId|n:${seriesName.trim().lowercase(Locale.ROOT)}"
-            else -> "m|$id"
+            else -> "m|$sourceId|$id"
         }
         else -> null
     }

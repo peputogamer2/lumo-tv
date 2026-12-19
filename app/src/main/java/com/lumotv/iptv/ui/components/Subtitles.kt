@@ -116,7 +116,8 @@ fun SubtitleLayer(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = h * (style.bottomPct / 100f))
                     .offset(x = w * (style.offsetXPct / 100f))
-                    .widthIn(max = w * 0.88f)
+                    // Al correrlo a un lado se angosta para no salirse de la pantalla.
+                    .widthIn(max = w * (0.88f - 2f * kotlin.math.abs(style.offsetXPct) / 100f).coerceAtLeast(0.4f))
             ) {
                 StyledSubtitleText(text, style, scale)
             }
@@ -213,6 +214,8 @@ private fun subtitleOptions(s: SubtitleStyle): List<SubtitleOption> = listOf(
 @Composable
 fun SubtitleStyleEditor(
     style: SubtitleStyle,
+    /** Valor guardado más reciente: con teclas repetidas rápidas no se pierden pasos. */
+    current: () -> SubtitleStyle,
     onChange: (SubtitleStyle) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -230,7 +233,7 @@ fun SubtitleStyleEditor(
     Row(
         modifier = modifier
             .fillMaxSize()
-            .background(Lumo.Bg.copy(alpha = 0.97f))
+            .background(Lumo.Bg.copy(alpha = 0.9f))
             .padding(horizontal = 24.dp, vertical = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(22.dp)
     ) {
@@ -255,7 +258,7 @@ fun SubtitleStyleEditor(
                         value = opt.value,
                         swatch = opt.swatch,
                         focusRequester = if (i == 0) firstFocus else null,
-                        onStep = { dir -> onChange(opt.change(style, dir).normalized()) }
+                        onStep = { dir -> onChange(opt.change(current(), dir).normalized()) }
                     )
                 }
                 item {

@@ -199,6 +199,7 @@ fun SettingsScreen(
         BackHandler { showSubtitleEditor = false }
         SubtitleStyleEditor(
             style = subtitleStyle,
+            current = { repo.viewer.subtitleStyle.value },
             onChange = { repo.viewer.setSubtitleStyle(it) },
             onClose = { showSubtitleEditor = false }
         )
@@ -454,25 +455,25 @@ fun SettingsScreen(
                     modifier = Modifier.padding(top = 10.dp)
                 )
                 Text(
-                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde.",
+                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde. ◀ ▶ cambian cada opción.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Lumo.TextSecondary
                 )
                 OptionStepper("Mostrar reloj", clock.mode.label, onStep = { d ->
-                    repo.viewer.setClock(clock.copy(mode = clock.mode.cycle(d)))
+                    repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(mode = c.mode.cycle(d)) })
                 })
                 if (clock.mode != com.lumotv.iptv.data.model.ClockMode.OFF) {
                     OptionStepper("Esquina", clock.corner.label, onStep = { d ->
-                        repo.viewer.setClock(clock.copy(corner = clock.corner.cycle(d)))
+                        repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(corner = c.corner.cycle(d)) })
                     })
                     OptionStepper("Tamaño", clock.size.label, onStep = { d ->
-                        repo.viewer.setClock(clock.copy(size = clock.size.cycle(d)))
+                        repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(size = c.size.cycle(d)) })
                     })
                     OptionStepper("Formato", if (clock.use24h) "24 horas (21:30)" else "12 horas (9:30 p. m.)", onStep = {
-                        repo.viewer.setClock(clock.copy(use24h = !clock.use24h))
+                        repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(use24h = !c.use24h) })
                     })
                     OptionStepper("Mostrar fecha", if (clock.showDate) "Sí" else "No", onStep = {
-                        repo.viewer.setClock(clock.copy(showDate = !clock.showDate))
+                        repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(showDate = !c.showDate) })
                     })
                 }
             }

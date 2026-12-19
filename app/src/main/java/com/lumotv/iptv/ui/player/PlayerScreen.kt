@@ -197,6 +197,8 @@ fun PlayerScreen(
     var cueBitmaps by remember { mutableStateOf<List<BitmapCue>>(emptyList()) }
     // Pistas recordadas ya aplicadas a este contenido ("id#prepareKey"), por tipo.
     var audioAppliedFor by remember(route) { mutableStateOf<String?>(null) }
+    // El editor de estilo vuelve a donde se abrió (controles o panel de pistas).
+    var substyleReturn by remember(route) { mutableStateOf(Overlay.INFO) }
     var textAppliedFor by remember(route) { mutableStateOf<String?>(null) }
     // Reintento automático tras un fallo: se cancela/valida ante zapping o reintento manual.
     var retryJob by remember(route) { mutableStateOf<Job?>(null) }
@@ -859,9 +861,18 @@ fun PlayerScreen(
                         ) {
                             // En vivo, con los controles abiertos ▲ ▼ siguen cambiando de canal
                             // (▲ hacia los primeros) y el menú queda abierto con el canal nuevo.
-                            val dir = if (ev.key == Key.DirectionUp || ev.key == Key.ChannelUp) -1 else 1
-                            val next = ((index + dir) % queue.size + queue.size) % queue.size
-                            tune(next, queue[next])
+                            // Si hay otra fila de botones (o la barra de un canal con retroceso),
+                            // la flecha primero se mueve ahí; al no haber más, cambia de canal.
+                            val up = ev.key == Key.DirectionUp || ev.key == Key.ChannelUp
+                            val arrow = ev.key == Key.DirectionUp || ev.key == Key.DirectionDown
+                            val moved = arrow && runCatching {
+                                focusManager.moveFocus(if (up) FocusDirection.Up else FocusDirection.Down)
+                            }.getOrDefault(false)
+                            if (!moved) {
+                                val dir = if (up) -1 else 1
+                                val next = ((index + dir) % queue.size + queue.size) % queue.size
+                                tune(next, queue[next])
+                            }
                             handled = true
                         } else if (ev.key == Key.DirectionUp) {
                             // Si los botones ocupan dos filas, ▲ primero sube de fila; desde la
@@ -915,9 +926,9 @@ fun PlayerScreen(
                     }
                     Overlay.SUBSTYLE -> when (ev.key) {
                         Key.Back, Key.Escape -> {
-                            // El estilo ya quedó guardado con cada cambio: vuelve a los controles.
+                            // El estilo ya quedó guardado con cada cambio: vuelve a donde se abrió.
                             overlayStamp += 1
-                            overlay = Overlay.INFO
+                            overlay = substyleReturn
                             handled = true
                         }
                         Key.MediaPlayPause -> {
@@ -1013,7 +1024,10 @@ fun PlayerScreen(
     val timeline: @Composable (Float) -> Unit = { fraction ->
         FocusableSurface(
             onClick = { runCatching { infoFirstButton.requestFocus() } },
-            modifier = Modifier.fillMaxWidth().onFocusChanged { onTimeline = it.isFocused },
+            // En vivo sin retroceso la barra no se enfoca: ▲ cambia de canal.
+            modifier = Modifier.fillMaxWidth()
+                .focusProperties { canFocus = !isLive || canScrub }
+                .onFocusChanged { onTimeline = it.isFocused },
             focusRequester = timelineFocus,
             focusedScale = 1f,
             shape = RoundedCornerShape(8.dp),
@@ -1266,6 +1280,7 @@ fun PlayerScreen(
                     OverlayButton("Estilo de subtítulos", CaptionIcon) {
                         numBuffer = ""
                         numHint = null
+                        substyleReturn = Overlay.INFO
                         overlay = Overlay.SUBSTYLE
                     }
                     if (hasSynopsis) {
@@ -1393,7 +1408,10 @@ fun PlayerScreen(
                                 OptionsRow(
                                     label = "Personalizar estilo…",
                                     selected = false,
-                                    onClick = { overlay = Overlay.SUBSTYLE }
+                                    onClick = {
+                                        substyleReturn = Overlay.TRACKS
+                                        overlay = Overlay.SUBSTYLE
+                                    }
                                 )
                             }
                         }
@@ -1416,10 +1434,11 @@ fun PlayerScreen(
         ) {
             SubtitleStyleEditor(
                 style = subtitleStyle,
+                current = { repo.viewer.subtitleStyle.value },
                 onChange = { repo.viewer.setSubtitleStyle(it) },
                 onClose = {
                     overlayStamp += 1
-                    overlay = Overlay.INFO
+                    overlay = substyleReturn
                 }
             )
         }
