@@ -86,6 +86,7 @@ class ViewerPrefsTest {
         val c = ClockSettings(ClockMode.NO_SIDEBAR, ClockCorner.BOTTOM_LEFT, ClockSize.LARGE, showDate = true, use24h = false)
         assertEquals(c, ClockSettings.decode(c.encode()))
         assertEquals(ClockSettings(), ClockSettings.decode(""))
+        assertTrue(!ClockSettings().use24h)
         assertEquals(ClockMode.ALWAYS, ClockMode.NO_SIDEBAR.cycle(1))
         assertEquals(ClockMode.ALWAYS, ClockMode.OFF.cycle(-1))
     }

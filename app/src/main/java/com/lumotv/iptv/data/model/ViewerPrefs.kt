@@ -281,7 +281,7 @@ data class ClockSettings(
     val corner: ClockCorner = ClockCorner.TOP_RIGHT,
     val size: ClockSize = ClockSize.MEDIUM,
     val showDate: Boolean = false,
-    val use24h: Boolean = true
+    val use24h: Boolean = false
 ) {
     fun encode(): String = "mode=${mode.id};corner=${corner.id};size=${size.id};date=${if (showDate) 1 else 0};h24=${if (use24h) 1 else 0}"
 
@@ -297,7 +297,7 @@ data class ClockSettings(
                 corner = ClockCorner.of(map["corner"]),
                 size = ClockSize.of(map["size"]),
                 showDate = map["date"] == "1",
-                use24h = map["h24"] != "0"
+                use24h = map["h24"] == "1"
             )
         }
     }

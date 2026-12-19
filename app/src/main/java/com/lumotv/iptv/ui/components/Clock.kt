@@ -35,7 +35,14 @@ import java.util.Locale
 private val esCL = Locale.forLanguageTag("es-CL")
 
 fun clockTimeText(settings: ClockSettings, now: Long = System.currentTimeMillis()): String =
-    SimpleDateFormat(if (settings.use24h) "HH:mm" else "h:mm a", esCL).format(Date(now))
+    SimpleDateFormat(if (settings.use24h) "HH:mm" else "h:mm", esCL).format(Date(now))
+
+/** "AM" o "PM" para el formato de 12 horas (vacío en 24 horas). */
+fun clockAmPmText(settings: ClockSettings, now: Long = System.currentTimeMillis()): String {
+    if (settings.use24h) return ""
+    val hour = java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
+    return if (hour < 12) "AM" else "PM"
+}
 
 fun clockDateText(now: Long = System.currentTimeMillis()): String =
     SimpleDateFormat("EEE d 'de' MMM", esCL).format(Date(now))
@@ -90,12 +97,24 @@ fun ClockBadge(visible: Boolean, settings: ClockSettings, modifier: Modifier = M
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    clockTimeText(settings, now),
-                    style = timeStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = Lumo.TextPrimary,
-                    maxLines = 1
-                )
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        clockTimeText(settings, now),
+                        style = timeStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = Lumo.TextPrimary,
+                        maxLines = 1
+                    )
+                    val amPm = clockAmPmText(settings, now)
+                    if (amPm.isNotEmpty()) {
+                        Text(
+                            amPm,
+                            style = dateStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = Lumo.Accent,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 1.dp)
+                        )
+                    }
+                }
                 if (settings.showDate) {
                     Box(
                         Modifier

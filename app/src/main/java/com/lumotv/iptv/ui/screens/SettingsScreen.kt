@@ -471,7 +471,7 @@ fun SettingsScreen(
                     OptionStepper("Tamaño", clock.size.label, confirmToEdit = true, onStep = { d ->
                         repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(size = c.size.cycle(d)) })
                     })
-                    OptionStepper("Formato", if (clock.use24h) "24 horas (21:30)" else "12 horas (9:30 p. m.)", confirmToEdit = true, onStep = {
+                    OptionStepper("Formato", if (clock.use24h) "24 horas (21:30)" else "12 horas (9:30 PM)", confirmToEdit = true, onStep = {
                         repo.viewer.setClock(repo.viewer.clock.value.let { c -> c.copy(use24h = !c.use24h) })
                     })
                     OptionStepper("Mostrar fecha", if (clock.showDate) "Sí" else "No", confirmToEdit = true, onStep = {

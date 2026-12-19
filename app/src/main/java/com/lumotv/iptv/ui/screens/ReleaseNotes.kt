@@ -24,7 +24,7 @@ object ReleaseNotes {
                 "Adelantar y retroceder es más preciso: cada toque de ◀ ▶ salta lo justo y los toques seguidos se suman. Al mantener apretado, la imagen va mostrando por dónde vas.",
                 "Nuevo en Ajustes: cuánto salta cada toque (de 1 segundo a 5 minutos) y si acelera al mantener. Por defecto, 10 segundos y con aceleración.",
                 "Las opciones del reloj y de adelantar se cambian con OK, luego ◀ ▶, y se confirman con Atrás u OK. Pasar por encima ya no cambia nada.",
-                "El reloj ahora tiene el mismo estilo de la app en cualquier esquina y tamaño.",
+                "El reloj ahora tiene el mismo estilo de la app en cualquier esquina y tamaño, y muestra AM o PM (formato de 12 horas, cambiable a 24 horas).",
                 "Valores por defecto en el editor de subtítulos, y Restablecer ajustes de la app en Ajustes (también olvida las pistas recordadas; no borra listas, favoritos, carpetas ni progreso)."
             )
         ),
