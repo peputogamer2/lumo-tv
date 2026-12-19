@@ -42,8 +42,8 @@ para manejarse **solo con el control remoto (D-pad)**.
 2. En la TV: instala **Downloader by AFTVnews** desde Play Store (o activa *Opciones de desarrollador → Depuración USB/ADB*).
 3. En el PC (carpeta del repo, en PowerShell): `.\scripts\serve-apk.ps1` → muestra una URL `http://IP_DE_TU_PC:8000/app-release.apk` en la LAN (no necesita administrador; si Windows pregunta por el firewall, permitir en redes privadas).
 4. En Downloader escribe esa URL → descarga e instala. Abre **Lonco IPTV** desde la fila de apps o el launcher de Android TV.
-5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.3.0**:
-   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.0/lonco-iptv.apk`
+5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.3.2**:
+   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.2/lonco-iptv.apk`
    (si ya tienes Lumo TV v1.2.1 instalado, cuando salga la v1.3.0 la app te avisará y podrás actualizar desde **Ajustes → Actualizaciones** o desde el aviso de Inicio).
 6. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
    ```powershell
