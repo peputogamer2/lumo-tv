@@ -2,6 +2,7 @@ package com.lumotv.iptv.data.xtream
 
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.MediaKind
+import com.lumotv.iptv.data.model.MovieInfo
 import com.lumotv.iptv.data.model.PlaylistSource
 import org.json.JSONArray
 import org.json.JSONObject
@@ -183,6 +184,36 @@ object XtreamApi {
             )
         }
         return out
+    }
+
+    /** Lee la ficha de una película (get_vod_info): sinopsis, género, director, reparto, duración… */
+    fun parseVodInfo(json: String): MovieInfo? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val info = root.optJSONObject("info") ?: return null
+        fun str(vararg keys: String): String {
+            for (k in keys) {
+                if (!info.has(k) || info.isNull(k)) continue
+                val v = info.opt(k)
+                val text = when (v) {
+                    is org.json.JSONArray -> (0 until v.length()).mapNotNull { i -> v.optString(i).takeIf { it.isNotBlank() && it != "null" } }.firstOrNull().orEmpty()
+                    else -> v?.toString().orEmpty()
+                }.trim()
+                if (text.isNotEmpty() && text != "null" && text != "0") return text
+            }
+            return ""
+        }
+        val secs = str("duration_secs").toLongOrNull() ?: 0L
+        val duration = str("duration").ifBlank { if (secs > 0) "${secs / 60}" else "" }
+        return MovieInfo(
+            plot = str("plot", "description"),
+            genre = str("genre"),
+            director = str("director"),
+            cast = str("cast", "actors"),
+            duration = duration,
+            rating = str("rating"),
+            year = str("releasedate", "release_date", "year").take(4),
+            backdrop = str("backdrop_path", "cover_big", "movie_image")
+        )
     }
 
     fun parseSeriesInfo(json: String, source: PlaylistSource, series: Channel): List<Channel> {

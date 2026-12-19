@@ -233,3 +233,14 @@ class Catalog(
         ): Catalog = Catalog(sourceId, channels, epg, Slices(channels, live, movies, series))
     }
 }
+/** Ficha extendida de una película (Xtream get_vod_info). Campos vacíos si el servidor no los trae. */
+data class MovieInfo(
+    val plot: String = "",
+    val genre: String = "",
+    val director: String = "",
+    val cast: String = "",
+    val duration: String = "",
+    val rating: String = "",
+    val year: String = "",
+    val backdrop: String = ""
+)

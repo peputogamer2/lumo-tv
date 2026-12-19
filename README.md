@@ -1,6 +1,6 @@
 # Lonco IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
 
-**Versión actual: v1.6.0** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.6.0/lonco-iptv.apk)
+**Versión actual: v1.7.0** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.7.0/lonco-iptv.apk)
 
 > Antes llamado Lumo TV. El paquete Android (`com.lumotv.iptv`) se mantiene igual para que la actualización desde v1.2.1 se instale encima sin perder listas, favoritos ni progreso.
 
@@ -42,8 +42,8 @@ para manejarse **solo con el control remoto (D-pad)**.
 2. En la TV: instala **Downloader by AFTVnews** desde Play Store (o activa *Opciones de desarrollador → Depuración USB/ADB*).
 3. En el PC (carpeta del repo, en PowerShell): `.\scripts\serve-apk.ps1` → muestra una URL `http://IP_DE_TU_PC:8000/app-release.apk` en la LAN (no necesita administrador; si Windows pregunta por el firewall, permitir en redes privadas).
 4. En Downloader escribe esa URL → descarga e instala. Abre **Lonco IPTV** desde la fila de apps o el launcher de Android TV.
-5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.6.0**:
-   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.6.0/lonco-iptv.apk`
+5. **Sin PC**: en Downloader escribe la URL directa de la release **v1.7.0**:
+   `https://github.com/peputogamer2/lumo-tv/releases/download/v1.7.0/lonco-iptv.apk`
    (si ya tienes Lumo TV v1.2.1 instalado, cuando salga la v1.3.0 la app te avisará y podrás actualizar desde **Ajustes → Actualizaciones** o desde el aviso de Inicio).
 6. Alternativa por ADB (misma red Wi-Fi, con depuración activada):
    ```powershell
@@ -65,6 +65,13 @@ para manejarse **solo con el control remoto (D-pad)**.
 8. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, cambiar el color de los botones y el fondo de pantalla en **Apariencia**, revisar **Actualizaciones** (versión instalada, interruptor de automáticas, **Buscar actualización** y **Actualizar**), **Ver novedades**, **Último cierre inesperado**, borrar el progreso de reproducción, limpiar historial/favoritos o borrar listas.
 
 ## Novedades
+
+### v1.7.0 (versionCode 11) — Adelantar más lejos y sinopsis de películas
+
+- Aceleración al mantener ◀ ▶ hasta ×24 (antes ×12), con la misma curva hasta el máximo anterior.
+- Ajustes: salto máximo (30 s … automático) y rapidez para acelerar (con tiempo aproximado).
+- Ficha de película con sinopsis visible bajo el nombre y botón Sinopsis; en Xtream se pide `get_vod_info` (género, dirección, reparto, duración).
+- En Ajustes, ▲ ▼ durante la edición confirman y mueven de fila.
 
 ### v1.6.0 (versionCode 10) — Ficha de películas y adelantar configurable
 

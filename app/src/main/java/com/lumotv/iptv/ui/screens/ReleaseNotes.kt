@@ -1,7 +1,7 @@
 package com.lumotv.iptv.ui.screens
 
 /** Versión actual de Lonco IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
-const val CURRENT_VERSION = "1.6.0"
+const val CURRENT_VERSION = "1.7.0"
 
 /** Novedades de una versión. */
 data class ReleaseNote(
@@ -16,6 +16,16 @@ data class ReleaseNote(
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
+        ReleaseNote(
+            version = "1.7.0",
+            title = "Adelantar más lejos y sinopsis de películas",
+            items = listOf(
+                "Al mantener ◀ ▶ el salto llega al doble que antes. Hasta el máximo anterior se siente igual, y después sigue acelerando.",
+                "Nuevo en Ajustes → Adelantar y retroceder: el salto máximo (de 30 s hasta automático) y la rapidez para llegar a él, con el tiempo aproximado. Por defecto, igual que siempre.",
+                "La ficha de las películas muestra la sinopsis bajo el nombre al entrar, igual que las series, y el botón Sinopsis la abre completa. En cuentas Xtream también muestra género, dirección y reparto.",
+                "En Ajustes, mientras editas una opción, ▲ ▼ confirman y pasan a la fila siguiente con el mismo toque."
+            )
+        ),
         ReleaseNote(
             version = "1.6.0",
             title = "Ficha de películas y adelantar a tu medida",

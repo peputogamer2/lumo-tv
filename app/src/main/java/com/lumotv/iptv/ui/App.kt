@@ -600,7 +600,8 @@ fun LumoApp(repo: CatalogRepository) {
                                         favorites = favorites,
                                         onToggleFavorite = { repo.toggleFavorite(it) },
                                         onAddToFolder = { folderPickerTarget = it },
-                                        folderPickerOpen = folderPickerTarget != null
+                                        folderPickerOpen = folderPickerTarget != null,
+                                        loadInfo = { repo.movieInfo(it) }
                                     )
                                     is Route.SeriesDetail -> SeriesDetailScreen(
                                         series = current.series,

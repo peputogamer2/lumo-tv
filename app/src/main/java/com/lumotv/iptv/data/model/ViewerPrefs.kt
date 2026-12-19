@@ -310,39 +310,86 @@ data class ClockSettings(
  */
 data class SeekSettings(
     val stepSec: Int = DEFAULT_STEP,
-    val accelerate: Boolean = true
+    val accelerate: Boolean = true,
+    /** Salto máximo por paso al mantener apretado, en segundos. 0 = automático (×24 del salto). */
+    val maxStepSec: Int = 0,
+    /** Rapidez para llegar al máximo, en % del tiempo normal (100 = como siempre; 200 = el doble de lento). */
+    val rampPct: Int = 100
 ) {
-    fun encode(): String = "step=$stepSec;accel=${if (accelerate) 1 else 0}"
+    fun encode(): String =
+        "step=$stepSec;accel=${if (accelerate) 1 else 0};max=$maxStepSec;ramp=$rampPct"
+
+    /** Paso "efectivo" según la rapidez elegida (con 200 % se avanza la mitad de rápido). */
+    private fun effectiveTick(tick: Int): Int = (tick * 100L / rampPct.coerceAtLeast(1)).toInt()
+
+    /** Tope real por paso: el elegido o, en automático, 24 veces el salto (máx. 20 min). */
+    val capSec: Int
+        get() = if (maxStepSec > 0) maxOf(stepSec, maxStepSec) else (stepSec * 24).coerceAtMost(1200).coerceAtLeast(stepSec)
 
     /**
      * Tamaño del salto (en segundos) para el paso número [tick] mientras se mantiene apretado.
-     * Sin aceleración es siempre [stepSec]; con aceleración crece por etapas hasta ×12,
-     * con tope de 10 minutos por paso (o el propio salto, si es mayor).
+     * Hasta ×12 (el máximo de antes) la curva es la misma de siempre; después sigue creciendo
+     * por etapas hasta ×24, siempre limitado por [capSec].
      */
     fun holdStepSec(tick: Int): Int {
         if (!accelerate) return stepSec
+        val t = effectiveTick(tick)
         val mult = when {
-            tick < 3 -> 1.0
-            tick < 6 -> 1.5
-            tick < 10 -> 2.0
-            tick < 15 -> 3.0
-            tick < 21 -> 4.5
-            tick < 28 -> 6.0
-            tick < 37 -> 9.0
-            else -> 12.0
+            t < 3 -> 1.0
+            t < 6 -> 1.5
+            t < 10 -> 2.0
+            t < 15 -> 3.0
+            t < 21 -> 4.5
+            t < 28 -> 6.0
+            t < 37 -> 9.0
+            t < 50 -> 12.0
+            t < 65 -> 16.0
+            t < 80 -> 20.0
+            else -> 24.0
         }
-        val cap = maxOf(stepSec, 600)
-        return (stepSec * mult).toInt().coerceIn(1, cap)
+        return (stepSec * mult).toInt().coerceIn(1, capSec)
+    }
+
+    /** Pausa entre pasos al mantener apretado (se acorta con el tiempo, como siempre). */
+    fun holdDelayMs(tick: Int): Long {
+        if (!accelerate) return 200L
+        return (170L - effectiveTick(tick) * 3L).coerceAtLeast(70L)
+    }
+
+    /** Segundos aproximados que hay que mantener apretado para llegar al salto máximo. */
+    fun secondsToMax(): Int {
+        if (!accelerate) return 0
+        var ms = HOLD_START_MS
+        var tick = 0
+        while (holdStepSec(tick) < capSec && tick < 2000) {
+            tick += 1
+            ms += holdDelayMs(tick)
+        }
+        return ((ms + 500) / 1000).toInt()
     }
 
     companion object {
         const val DEFAULT_STEP = 10
+        const val HOLD_START_MS = 450L
         val STEPS = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300)
+        /** Máximos elegibles (0 = automático, el doble del máximo anterior con el salto de 10 s). */
+        val MAX_STEPS = listOf(30, 45, 60, 90, 120, 180, 240, 300, 600, 0)
+        val RAMPS = listOf(50, 75, 100, 150, 200, 300)
 
         fun label(sec: Int): String = when {
             sec < 60 -> "$sec s"
             sec % 60 == 0 -> "${sec / 60} min"
             else -> "${sec / 60} min ${sec % 60} s"
+        }
+
+        fun rampLabel(pct: Int): String = when (pct) {
+            50 -> "Muy rápido"
+            75 -> "Rápido"
+            100 -> "Normal"
+            150 -> "Tranquilo"
+            200 -> "Lento"
+            300 -> "Muy lento"
+            else -> "$pct %"
         }
 
         /** Siguiente salto de la lista (dir = +1/-1), sin dar la vuelta. */
@@ -356,6 +403,12 @@ data class SeekSettings(
             return STEPS[next.coerceIn(0, STEPS.lastIndex)]
         }
 
+        /** Siguiente valor de una lista corta (sin dar la vuelta); si no está, parte del primero. */
+        fun <T> next(list: List<T>, current: T, dir: Int): T {
+            val i = list.indexOf(current).let { if (it < 0) 0 else it }
+            return list[(i + dir).coerceIn(0, list.lastIndex)]
+        }
+
         fun decode(raw: String?): SeekSettings {
             if (raw.isNullOrBlank()) return SeekSettings()
             val map = raw.split(';').mapNotNull { part ->
@@ -363,7 +416,9 @@ data class SeekSettings(
                 if (eq <= 0) null else part.substring(0, eq) to part.substring(eq + 1)
             }.toMap()
             val step = map["step"]?.toIntOrNull()?.coerceIn(STEPS.first(), STEPS.last()) ?: DEFAULT_STEP
-            return SeekSettings(step, map["accel"] != "0")
+            val max = map["max"]?.toIntOrNull()?.takeIf { it in MAX_STEPS } ?: 0
+            val ramp = map["ramp"]?.toIntOrNull()?.takeIf { it in RAMPS } ?: 100
+            return SeekSettings(step, map["accel"] != "0", max, ramp)
         }
     }
 }

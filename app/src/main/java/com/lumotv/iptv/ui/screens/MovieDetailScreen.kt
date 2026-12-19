@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lumotv.iptv.data.model.Channel
 import com.lumotv.iptv.data.model.PlaybackProgress
+import com.lumotv.iptv.data.model.MovieInfo
 import com.lumotv.iptv.ui.components.InfoPill
 import com.lumotv.iptv.ui.components.LumoProgressBar
 import com.lumotv.iptv.ui.components.RemoteImage
@@ -98,8 +99,15 @@ fun MovieDetailScreen(
     favorites: Set<String> = emptySet(),
     onToggleFavorite: (String) -> Unit = {},
     onAddToFolder: (Channel) -> Unit = {},
-    folderPickerOpen: Boolean = false
+    folderPickerOpen: Boolean = false,
+    /** Ficha extendida (sinopsis, género, reparto…), si la fuente la ofrece. */
+    loadInfo: suspend (Channel) -> MovieInfo? = { null }
 ) {
+    var info by remember(movie.id) { mutableStateOf<MovieInfo?>(null) }
+    LaunchedEffect(movie.id) { info = runCatching { loadInfo(movie) }.getOrNull() }
+    val plot = info?.plot?.takeIf { it.isNotBlank() } ?: movie.plot
+    val year = movie.year.ifBlank { info?.year.orEmpty() }
+    val rating = movie.rating.ifBlank { info?.rating.orEmpty() }
     val playFocus = remember { FocusRequester() }
     val synopsisFocus = remember { FocusRequester() }
     var showSynopsis by remember(movie.id) { mutableStateOf(false) }
@@ -162,25 +170,44 @@ fun MovieDetailScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val duration = durationLabel(movie.duration)
-                if (movie.year.isNotBlank() || movie.rating.isNotBlank() || duration.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (movie.year.isNotBlank()) InfoPill(movie.year)
-                        if (duration.isNotBlank()) InfoPill(duration)
-                        if (movie.rating.isNotBlank()) InfoPill("★ ${movie.rating.take(3)}", color = Lumo.Warn)
-                    }
-                }
-                if (movie.plot.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
+                // Igual que en las series: la sinopsis se ve al entrar, bajo el nombre.
+                if (plot.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        movie.plot,
+                        plot,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Lumo.TextSecondary,
-                        maxLines = 6,
+                        maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 720.dp)
                     )
+                }
+                val duration = durationLabel(movie.duration.ifBlank { info?.duration.orEmpty() })
+                if (year.isNotBlank() || rating.isNotBlank() || duration.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (year.isNotBlank()) InfoPill(year)
+                        if (duration.isNotBlank()) InfoPill(duration)
+                        if (rating.isNotBlank()) InfoPill("★ ${rating.take(3)}", color = Lumo.Warn)
+                    }
+                }
+                val details = listOfNotNull(
+                    info?.genre?.takeIf { it.isNotBlank() }?.let { "Género: $it" },
+                    info?.director?.takeIf { it.isNotBlank() }?.let { "Dirección: $it" },
+                    info?.cast?.takeIf { it.isNotBlank() }?.let { "Reparto: $it" }
+                )
+                if (details.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    for (line in details) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Lumo.TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 720.dp)
+                        )
+                    }
                 }
                 if (resumable) {
                     Spacer(Modifier.height(12.dp))
@@ -223,7 +250,7 @@ fun MovieDetailScreen(
                         icon = Icons.Rounded.Add,
                         primary = false
                     )
-                    if (movie.plot.length > 220) {
+                    if (plot.isNotBlank()) {
                         TvButton(
                             text = "Sinopsis",
                             onClick = { showSynopsis = true },
@@ -238,9 +265,9 @@ fun MovieDetailScreen(
         if (showSynopsis) {
             SynopsisOverlay(
                 title = movie.name,
-                plot = movie.plot,
-                year = movie.year,
-                rating = movie.rating,
+                plot = plot,
+                year = year,
+                rating = rating,
                 onClose = {
                     showSynopsis = false
                     scope.launch {

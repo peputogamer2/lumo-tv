@@ -117,4 +117,20 @@ class XtreamApiTest {
         assertFalse(XtreamApi.isAuthOk("[]"))
         assertFalse(XtreamApi.isAuthOk("no json"))
     }
+
+    @Test
+    fun parsesVodInfo() {
+        val json = """{"info":{"plot":"Una historia.","genre":"Drama","director":null,"cast":"Ana, Luis",
+            "duration":"01:52:10","duration_secs":6730,"rating":"7.5","releasedate":"2019-05-01",
+            "backdrop_path":["http://img/b.jpg"]},"movie_data":{"stream_id":5}}"""
+        val info = XtreamApi.parseVodInfo(json)!!
+        org.junit.Assert.assertEquals("Una historia.", info.plot)
+        org.junit.Assert.assertEquals("Drama", info.genre)
+        org.junit.Assert.assertEquals("", info.director)
+        org.junit.Assert.assertEquals("Ana, Luis", info.cast)
+        org.junit.Assert.assertEquals("01:52:10", info.duration)
+        org.junit.Assert.assertEquals("2019", info.year)
+        org.junit.Assert.assertEquals("http://img/b.jpg", info.backdrop)
+        org.junit.Assert.assertNull(XtreamApi.parseVodInfo("[]"))
+    }
 }

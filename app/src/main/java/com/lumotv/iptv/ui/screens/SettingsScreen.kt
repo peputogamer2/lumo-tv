@@ -457,7 +457,7 @@ fun SettingsScreen(
                     modifier = Modifier.padding(top = 10.dp)
                 )
                 Text(
-                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde. OK para cambiar, ◀ ▶ elegir y Atrás para confirmar.",
+                    "Una hora discreta en una esquina. \"Solo sin barra lateral\" la muestra al entrar a las categorías, cuando la barra se esconde. OK para cambiar, ◀ ▶ elegir y Atrás para confirmar (▲ ▼ también confirman).",
                     style = MaterialTheme.typography.bodySmall,
                     color = Lumo.TextSecondary
                 )
@@ -490,6 +490,26 @@ fun SettingsScreen(
                 OptionStepper("Acelerar al mantener", if (seek.accelerate) "Sí" else "No", confirmToEdit = true, onStep = {
                     repo.viewer.setSeek(repo.viewer.seek.value.let { c -> c.copy(accelerate = !c.accelerate) })
                 })
+                if (seek.accelerate) {
+                    val maxLabel = if (seek.maxStepSec == 0) "Automático (${SeekSettings.label(seek.capSec)})"
+                    else SeekSettings.label(seek.capSec)
+                    OptionStepper("Salto máximo al mantener", maxLabel, confirmToEdit = true, onStep = { d ->
+                        repo.viewer.setSeek(repo.viewer.seek.value.let { c ->
+                            c.copy(maxStepSec = SeekSettings.next(SeekSettings.MAX_STEPS, c.maxStepSec, d))
+                        })
+                    })
+                    OptionStepper(
+                        "Rapidez para acelerar",
+                        "${SeekSettings.rampLabel(seek.rampPct)} · máximo en ≈ ${seek.secondsToMax()} s",
+                        confirmToEdit = true,
+                        onStep = { d ->
+                            // ▶ = acelera más rápido (menos tiempo), ◀ = más tranquilo.
+                            repo.viewer.setSeek(repo.viewer.seek.value.let { c ->
+                                c.copy(rampPct = SeekSettings.next(SeekSettings.RAMPS, c.rampPct, -d))
+                            })
+                        }
+                    )
+                }
             }
         }
         item(key = "data-title") {

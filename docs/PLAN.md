@@ -1,5 +1,12 @@
 # Plan de trabajo — Lonco IPTV (antes Lumo TV)
 
+## v1.7.0 · Pruebas de aceptación
+
+- [ ] Mantener ▶ en una película: igual que antes hasta saltos de 2 min, luego sigue hasta 4 min.
+- [ ] Ajustes: salto máximo y rapidez cambian lo anterior; el tiempo aproximado se actualiza.
+- [ ] Ficha de película (Xtream) muestra la sinopsis bajo el nombre, género/dirección/reparto y botón Sinopsis.
+- [ ] En Ajustes, editando una opción, ▲ ▼ salen de la edición y se mueven de fila.
+
 ## v1.6.0 · Pruebas de aceptación
 
 - [ ] Abrir una película desde Películas, Inicio, Favoritos, Buscar y Carpetas muestra su ficha; Reproducir/Continuar con OK; Desde el inicio borra el progreso.

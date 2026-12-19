@@ -329,7 +329,7 @@ fun SubtitleStyleEditor(
 /**
  * Fila de ajuste para D-pad. Por defecto ◀ ▶ cambian el valor y OK avanza al siguiente.
  * Con [confirmToEdit], pasar por encima no cambia nada: OK entra a editar, ◀ ▶ cambian y
- * OK o Atrás confirman (el valor se guarda a medida que cambia).
+ * OK o Atrás confirman; ▲ ▼ también confirman y se mueven de fila (el valor se guarda al cambiar).
  */
 @Composable
 fun OptionStepper(
@@ -385,8 +385,11 @@ fun OptionStepper(
                         swallowUp = ev.key
                         true
                     }
-                    // Mientras se edita, ▲ ▼ no sacan el foco de la fila.
-                    ev.key == Key.DirectionUp || ev.key == Key.DirectionDown -> true
+                    // ▲ ▼ confirman y siguen de largo a la fila de arriba/abajo con el mismo toque.
+                    ev.key == Key.DirectionUp || ev.key == Key.DirectionDown -> {
+                        editing = false
+                        false
+                    }
                     else -> false
                 }
             },

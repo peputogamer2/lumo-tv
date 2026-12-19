@@ -13,6 +13,7 @@ import com.lumotv.iptv.data.model.FolderRules
 import com.lumotv.iptv.data.model.LoadStatus
 import com.lumotv.iptv.data.model.MediaKind
 import com.lumotv.iptv.data.model.PlaybackProgress
+import com.lumotv.iptv.data.model.MovieInfo
 import com.lumotv.iptv.data.model.PlaylistSource
 import com.lumotv.iptv.data.model.SourceType
 import com.lumotv.iptv.data.xmltv.XmltvParser
@@ -135,6 +136,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
     @Volatile
     private var epgCall: Call? = null
     private val seriesCache = ConcurrentHashMap<String, List<Channel>>()
+    private val movieInfoCache = ConcurrentHashMap<String, MovieInfo>()
     private val foldersLock = Any()
 
     // Señal conflada para persistir el progreso fuera del hilo principal, siempre con el último mapa.
@@ -167,6 +169,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
 
     private suspend fun loadActiveInternal(refresh: Boolean) {
         seriesCache.clear()
+        movieInfoCache.clear()
         val source = currentSource()
         if (source == null) {
             cancelEpg()
@@ -279,6 +282,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
             }
             if (!isCurrent(source)) return
             seriesCache.clear()
+        movieInfoCache.clear()
             publishSections(source.id, sections)
             _status.value = LoadStatus.Idle
             if (sections[MediaKind.LIVE]?.channels?.isNotEmpty() == true) ensureEpg(source)
@@ -338,6 +342,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         }
         if (!isCurrent(source)) return
         seriesCache.clear()
+        movieInfoCache.clear()
 
         // ---- canales en vivo
         try {
@@ -441,6 +446,22 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         }
     }
 
+    /**
+     * Ficha extendida de una película (solo cuentas Xtream). La lista de películas del servidor
+     * no trae sinopsis, así que se pide al abrir su ficha. Null si no hay o falla.
+     */
+    suspend fun movieInfo(movie: Channel): MovieInfo? {
+        movieInfoCache[movie.id]?.let { return it }
+        val source = _sources.value.firstOrNull { it.id == movie.sourceId } ?: return null
+        if (source.type != SourceType.XTREAM || movie.streamId.isBlank()) return null
+        val url = XtreamApi.apiUrl(source.url, source.username, source.password, "get_vod_info", "vod_id=${movie.streamId}")
+        return withContext(Dispatchers.IO) {
+            val info = runCatching { XtreamApi.parseVodInfo(httpText(url, "")) }.getOrNull()
+            if (info != null) movieInfoCache[movie.id] = info
+            info
+        }
+    }
+
     private fun cancelEpg() {
         epgJob?.cancel()
         epgJob = null
@@ -510,6 +531,7 @@ class CatalogRepository(private val context: Context, private val store: Playlis
         _recents.value = _recents.value.filterNot { it.sourceId == id }
         store.saveRecents(_recents.value)
         seriesCache.clear()
+        movieInfoCache.clear()
         if (_activeSourceId.value == id || _activeSourceId.value == null) {
             cancelEpg()
             val nextId = updated.firstOrNull()?.id

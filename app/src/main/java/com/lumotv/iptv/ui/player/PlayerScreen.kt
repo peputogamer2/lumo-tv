@@ -775,7 +775,7 @@ fun PlayerScreen(
         applySeek(dir, settings.stepSec * 1000L)
         seekHoldJob = scope.launch {
             // Como la repetición de teclas: un toque normal no alcanza a dar un segundo salto.
-            delay(SEEK_HOLD_START_MS)
+            delay(SeekSettings.HOLD_START_MS)
             var tick = 0
             while (true) {
                 if (errorMessage != null || (isLive && !exo.isCurrentMediaItemSeekable)) {
@@ -784,7 +784,7 @@ fun PlayerScreen(
                 }
                 applySeek(dir, settings.holdStepSec(tick) * 1000L)
                 tick += 1
-                delay(if (settings.accelerate) (170L - tick * 3L).coerceAtLeast(70L) else 200L)
+                delay(settings.holdDelayMs(tick))
             }
         }
     }
