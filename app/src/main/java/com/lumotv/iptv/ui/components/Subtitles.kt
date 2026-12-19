@@ -369,6 +369,8 @@ fun OptionStepper(
                     }
                 }
                 val ok = ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter
+                // Mantener OK apretado no debe entrar y salir de la edición una y otra vez.
+                if (ok && ev.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
                 if (!editing) {
                     if (ok) {
                         editing = true

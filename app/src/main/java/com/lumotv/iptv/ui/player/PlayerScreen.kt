@@ -708,6 +708,14 @@ fun PlayerScreen(
     }
 
     fun togglePause() {
+        // Con un salto pendiente el video está en pausa solo por la vista previa: invertir lo
+        // que pasará al saltar y saltar ya, para que ⏯ haga lo que el usuario espera.
+        if (seekTarget != null) {
+            seekWasPlaying = !seekWasPlaying
+            stopSeekHold()
+            saveVodProgress()
+            return
+        }
         exo.playWhenReady = !exo.playWhenReady
         isPlaying = exo.playWhenReady
         saveVodProgress()
@@ -723,7 +731,15 @@ fun PlayerScreen(
                 exo.playWhenReady = false
                 exo.setSeekParameters(SeekParameters.CLOSEST_SYNC)
             }
-            seekTarget = exo.currentPosition.coerceAtLeast(0L)
+            // Si todavía no se aplicó la reanudación (adelantó mientras cargaba), partir desde ahí.
+            seekTarget = if (pendingResume > 0 && resumedChannelId != channel.id) {
+                val base = pendingResume
+                pendingResume = 0L
+                resumedChannelId = channel.id
+                base
+            } else {
+                exo.currentPosition.coerceAtLeast(0L)
+            }
             seekAccumMs = 0L
             previewInFlight = false
             previewSeekedTo = -1L

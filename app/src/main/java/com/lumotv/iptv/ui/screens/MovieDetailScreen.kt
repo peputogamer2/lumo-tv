@@ -97,7 +97,8 @@ fun MovieDetailScreen(
     onPlayFromStart: () -> Unit,
     favorites: Set<String> = emptySet(),
     onToggleFavorite: (String) -> Unit = {},
-    onAddToFolder: (Channel) -> Unit = {}
+    onAddToFolder: (Channel) -> Unit = {},
+    folderPickerOpen: Boolean = false
 ) {
     val playFocus = remember { FocusRequester() }
     val synopsisFocus = remember { FocusRequester() }
@@ -105,9 +106,14 @@ fun MovieDetailScreen(
     val scope = rememberCoroutineScope()
     val resumable = progress?.canResume == true
 
-    LaunchedEffect(movie.id) {
-        delay(170)
-        runCatching { playFocus.requestFocus() }
+    // Foco inicial en Reproducir/Continuar, con reintentos por si la pantalla aún se arma;
+    // también al volver del selector de carpetas.
+    LaunchedEffect(movie.id, folderPickerOpen) {
+        if (folderPickerOpen) return@LaunchedEffect
+        repeat(6) {
+            delay(110)
+            if (runCatching { playFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
