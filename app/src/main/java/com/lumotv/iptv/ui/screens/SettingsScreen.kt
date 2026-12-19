@@ -1021,7 +1021,7 @@ private fun AboutUs(onClose: () -> Unit) {
             }
             Text("Lonco IPTV", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Hecho por Mateo Zapata para la familia Zapata",
+                "Creado por Mateo Benjamin Zapata Dumuleo para la familia Dumuleo",
                 style = MaterialTheme.typography.titleMedium,
                 color = Lumo.Accent,
                 textAlign = TextAlign.Center

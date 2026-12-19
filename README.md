@@ -73,7 +73,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 - TV en vivo: ▲ ▼ cambian de canal también con los controles abiertos.
 - La barra lateral escondida se mantiene al volver del reproductor o del detalle de serie.
 - Reloj opcional en una esquina (siempre o solo sin barra lateral), con esquina, tamaño, formato 24/12 h y fecha.
-- Ajustes → Sobre nosotros: hecho por Mateo Zapata para la familia Zapata.
+- Ajustes → Sobre nosotros: Creado por Mateo Benjamin Zapata Dumuleo para la familia Dumuleo.
 
 ### v1.4.0 (versionCode 8) — Categorías, fondos y reproducción
 

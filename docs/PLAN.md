@@ -7,7 +7,7 @@
 - [ ] TV en vivo con controles abiertos: ▲ ▼ cambian de canal y el menú sigue abierto.
 - [ ] Con la barra lateral escondida, entrar a una película/serie y volver: sigue escondida; ◀ desde categorías la muestra.
 - [ ] Reloj: Desactivado / Solo sin barra lateral / Siempre; esquina, tamaño, formato y fecha se aplican al momento.
-- [ ] Ajustes → Sobre nosotros muestra "Hecho por Mateo Zapata para la familia Zapata".
+- [ ] Ajustes → Sobre nosotros muestra "Creado por Mateo Benjamin Zapata Dumuleo para la familia Dumuleo".
 
 ## v1.4.0 · Pruebas de aceptación
 
