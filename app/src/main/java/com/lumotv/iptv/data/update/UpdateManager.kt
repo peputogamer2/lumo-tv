@@ -104,10 +104,6 @@ class UpdateManager(context: Context) {
     private var downloadJob: Job? = null
     private var attached = false
 
-    init {
-        restorePersistedState()
-    }
-
     @Suppress("DEPRECATION")
     private val installedVersionCache: String by lazy {
         runCatching {
@@ -117,6 +113,17 @@ class UpdateManager(context: Context) {
 
     /** Versión instalada según el PackageManager (p. ej. "1.2.1"). */
     val installedVersion: String get() = installedVersionCache
+
+    // IMPORTANTE: este init debe ir DESPUÉS de todas las propiedades que usa (Kotlin inicializa en
+    // orden de declaración). En v1.3.0/v1.3.1 estaba antes de installedVersionCache y, si había un
+    // aviso guardado, la app se cerraba al abrir. Además, un estado guardado dañado nunca debe
+    // impedir que la app arranque: si falla, se borra y se sigue.
+    init {
+        runCatching { restorePersistedState() }.onFailure {
+            runCatching { prefs.edit().remove(KEY_AVAILABLE).apply() }
+            _state.value = UpdateState.Idle
+        }
+    }
 
     /**
      * Registra callbacks de ciclo de vida: al volver a la app reintenta instalar si ya se concedió

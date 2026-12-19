@@ -1,7 +1,7 @@
 package com.lumotv.iptv.ui.screens
 
 /** Versión actual de Lonco IPTV. Debe coincidir con versionName de app/build.gradle.kts. */
-const val CURRENT_VERSION = "1.3.1"
+const val CURRENT_VERSION = "1.3.2"
 
 /** Novedades de una versión. */
 data class ReleaseNote(
@@ -16,6 +16,13 @@ data class ReleaseNote(
  */
 object ReleaseNotes {
     val versions: List<ReleaseNote> = listOf(
+        ReleaseNote(
+            version = "1.3.2",
+            title = "Arreglo: la app se cerraba al abrir",
+            items = listOf(
+                "Se corrigió un error del actualizador que hacía que la app se cerrara al abrirla después de detectar una versión nueva. Trae todas las novedades de la 1.3.1."
+            )
+        ),
         ReleaseNote(
             version = "1.3.1",
             title = "Ahora se llama Lonco IPTV: zapping más cómodo y portal que se actualiza solo",

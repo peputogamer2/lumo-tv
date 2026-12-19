@@ -1,6 +1,6 @@
 # Lonco IPTV · Reproductor IPTV para Android TV / Google TV (TCL)
 
-**Versión actual: v1.3.1** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.1/lonco-iptv.apk)
+**Versión actual: v1.3.2** · [Descargar APK](https://github.com/peputogamer2/lumo-tv/releases/download/v1.3.2/lonco-iptv.apk)
 
 > Antes llamado Lumo TV. El paquete Android (`com.lumotv.iptv`) se mantiene igual para que la actualización desde v1.2.1 se instale encima sin perder listas, favoritos ni progreso.
 
@@ -65,6 +65,9 @@ para manejarse **solo con el control remoto (D-pad)**.
 8. En **Ajustes** puedes actualizar la lista, agregar EPG XMLTV, cambiar el color de los botones y el fondo de pantalla en **Apariencia**, revisar **Actualizaciones** (versión instalada, interruptor de automáticas, **Buscar actualización** y **Actualizar**), **Ver novedades**, **Último cierre inesperado**, borrar el progreso de reproducción, limpiar historial/favoritos o borrar listas.
 
 ## Novedades
+
+### v1.3.2 (versionCode 7) — Arreglo de cierre al abrir
+- `UpdateManager`: el `init` que restaura el aviso guardado corría antes de inicializar `installedVersionCache` (NPE en `Application.onCreate`) cuando había una actualización detectada. Ahora va después y está protegido con `runCatching`.
 
 ### v1.3.1 (versionCode 6) — Ahora se llama Lonco IPTV
 - **Nuevo nombre: Lonco IPTV** (antes Lumo TV). Paquete `com.lumotv.iptv` sin cambios para actualizar encima sin perder datos.
