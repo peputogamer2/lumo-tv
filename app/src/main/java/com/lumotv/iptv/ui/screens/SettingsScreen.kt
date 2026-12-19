@@ -491,8 +491,11 @@ fun SettingsScreen(
                     repo.viewer.setSeek(repo.viewer.seek.value.let { c -> c.copy(accelerate = !c.accelerate) })
                 })
                 if (seek.accelerate) {
-                    val maxLabel = if (seek.maxStepSec == 0) "Automático (${SeekSettings.label(seek.capSec)})"
-                    else SeekSettings.label(seek.capSec)
+                    val maxLabel = when (seek.maxStepSec) {
+                        0 -> "Normal (${SeekSettings.label(seek.capSec)})"
+                        SeekSettings.DOUBLE -> "El doble (${SeekSettings.label(seek.capSec)})"
+                        else -> SeekSettings.label(seek.capSec)
+                    }
                     OptionStepper("Salto máximo al mantener", maxLabel, confirmToEdit = true, onStep = { d ->
                         repo.viewer.setSeek(repo.viewer.seek.value.let { c ->
                             c.copy(maxStepSec = SeekSettings.next(SeekSettings.MAX_STEPS, c.maxStepSec, d))

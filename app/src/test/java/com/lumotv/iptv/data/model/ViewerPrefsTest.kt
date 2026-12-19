@@ -111,18 +111,23 @@ class ViewerPrefsTest {
         val accel = SeekSettings(stepSec = 10, accelerate = true)
         assertEquals(10, accel.holdStepSec(0))
         assertTrue(accel.holdStepSec(40) > accel.holdStepSec(5))
-        // Hasta el máximo de antes (×12) la curva no cambia; luego llega al doble.
+        // Por defecto, igual que siempre: máximo ×12.
         assertEquals(120, accel.holdStepSec(40))
-        assertEquals(240, accel.holdStepSec(100))
+        assertEquals(120, accel.holdStepSec(100))
+        assertEquals(600, SeekSettings(300, true).holdStepSec(100))
+        // "El doble": la misma curva hasta ×12 y luego sigue hasta ×24.
+        val double = SeekSettings(10, true, maxStepSec = SeekSettings.DOUBLE)
+        assertEquals(accel.holdStepSec(40), double.holdStepSec(40))
+        assertEquals(240, double.holdStepSec(100))
+        assertTrue(double.secondsToMax() > accel.secondsToMax())
         val fixed = SeekSettings(stepSec = 30, accelerate = false)
         assertEquals(30, fixed.holdStepSec(100))
-        assertEquals(1200, SeekSettings(300, true).holdStepSec(100))
         // Máximo elegido y rapidez.
         assertEquals(30, SeekSettings(10, true, maxStepSec = 30).holdStepSec(100))
         val slow = SeekSettings(10, true, rampPct = 200)
         assertEquals(accel.holdStepSec(20), slow.holdStepSec(40))
         assertTrue(slow.secondsToMax() > accel.secondsToMax())
-        val custom = SeekSettings(15, false, 90, 150)
+        val custom = SeekSettings(15, false, SeekSettings.DOUBLE, 150)
         assertEquals(custom, SeekSettings.decode(custom.encode()))
         assertEquals(SeekSettings(10, true, 0, 100), SeekSettings.decode("step=10;accel=1;max=7;ramp=13"))
     }

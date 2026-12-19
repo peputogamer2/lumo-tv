@@ -68,8 +68,7 @@ para manejarse **solo con el control remoto (D-pad)**.
 
 ### v1.7.0 (versionCode 11) — Adelantar más lejos y sinopsis de películas
 
-- Aceleración al mantener ◀ ▶ hasta ×24 (antes ×12), con la misma curva hasta el máximo anterior.
-- Ajustes: salto máximo (30 s … automático) y rapidez para acelerar (con tiempo aproximado).
+- Ajustes: salto máximo al mantener ◀ ▶ (Normal ×12 por defecto, topes de 30 s a 10 min, o El doble ×24 con la misma curva hasta ×12) y rapidez para acelerar (con tiempo aproximado).
 - Ficha de película con sinopsis visible bajo el nombre y botón Sinopsis; en Xtream se pide `get_vod_info` (género, dirección, reparto, duración).
 - En Ajustes, ▲ ▼ durante la edición confirman y mueven de fila.
 

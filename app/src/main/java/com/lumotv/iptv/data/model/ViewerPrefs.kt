@@ -311,7 +311,10 @@ data class ClockSettings(
 data class SeekSettings(
     val stepSec: Int = DEFAULT_STEP,
     val accelerate: Boolean = true,
-    /** Salto máximo por paso al mantener apretado, en segundos. 0 = automático (×24 del salto). */
+    /**
+     * Salto máximo por paso al mantener apretado, en segundos. 0 = como siempre (×12 del salto,
+     * hasta 10 min); [DOUBLE] = el doble (×24, hasta 20 min); otro valor = ese tope.
+     */
     val maxStepSec: Int = 0,
     /** Rapidez para llegar al máximo, en % del tiempo normal (100 = como siempre; 200 = el doble de lento). */
     val rampPct: Int = 100
@@ -322,9 +325,13 @@ data class SeekSettings(
     /** Paso "efectivo" según la rapidez elegida (con 200 % se avanza la mitad de rápido). */
     private fun effectiveTick(tick: Int): Int = (tick * 100L / rampPct.coerceAtLeast(1)).toInt()
 
-    /** Tope real por paso: el elegido o, en automático, 24 veces el salto (máx. 20 min). */
+    /** Tope real por paso según [maxStepSec]. */
     val capSec: Int
-        get() = if (maxStepSec > 0) maxOf(stepSec, maxStepSec) else (stepSec * 24).coerceAtMost(1200).coerceAtLeast(stepSec)
+        get() = when {
+            maxStepSec == DOUBLE -> (stepSec * 24).coerceAtMost(1200).coerceAtLeast(stepSec)
+            maxStepSec > 0 -> maxOf(stepSec, maxStepSec)
+            else -> minOf(stepSec * 12, maxOf(stepSec, 600))
+        }
 
     /**
      * Tamaño del salto (en segundos) para el paso número [tick] mientras se mantiene apretado.
@@ -372,8 +379,10 @@ data class SeekSettings(
         const val DEFAULT_STEP = 10
         const val HOLD_START_MS = 450L
         val STEPS = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300)
-        /** Máximos elegibles (0 = automático, el doble del máximo anterior con el salto de 10 s). */
-        val MAX_STEPS = listOf(30, 45, 60, 90, 120, 180, 240, 300, 600, 0)
+        /** "El doble" del máximo de siempre (×24). */
+        const val DOUBLE = -1
+        /** Máximos elegibles: 0 = como siempre (por defecto), luego topes fijos y al final el doble. */
+        val MAX_STEPS = listOf(0, 30, 45, 60, 90, 120, 180, 240, 300, 600, DOUBLE)
         val RAMPS = listOf(50, 75, 100, 150, 200, 300)
 
         fun label(sec: Int): String = when {

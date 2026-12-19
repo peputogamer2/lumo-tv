@@ -2,7 +2,7 @@
 
 ## v1.7.0 · Pruebas de aceptación
 
-- [ ] Mantener ▶ en una película: igual que antes hasta saltos de 2 min, luego sigue hasta 4 min.
+- [ ] Mantener ▶ en una película: por defecto igual que antes (máx. 2 min); con "El doble" sigue hasta 4 min.
 - [ ] Ajustes: salto máximo y rapidez cambian lo anterior; el tiempo aproximado se actualiza.
 - [ ] Ficha de película (Xtream) muestra la sinopsis bajo el nombre, género/dirección/reparto y botón Sinopsis.
 - [ ] En Ajustes, editando una opción, ▲ ▼ salen de la edición y se mueven de fila.
